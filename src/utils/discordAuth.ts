@@ -17,6 +17,10 @@ const DISCORD_BROADCAST_CHANNEL = 'dag_discord_oauth_v1';
 
 export function getDiscordCallbackUrl(): string {
   if (typeof window === 'undefined') return '/auth-callback.html';
+  const pathname = window.location.pathname || '/';
+  if (pathname === '/TournyCalc' || pathname.startsWith('/TournyCalc/')) {
+    return `${window.location.origin}/TournyCalc/auth-callback.html`;
+  }
   return `${window.location.origin}/auth-callback.html`;
 }
 
