@@ -108,7 +108,7 @@ import {
   WorkspaceTab,
 } from './types/tournament';
 import {
-  createGuestDiscordAccount,
+  consumePendingDiscordRedirectResult,
   DiscordOrganizerAccount,
   loadStoredDiscordAccount,
   saveStoredDiscordAccount,
@@ -523,6 +523,9 @@ export default function App() {
   );
   const initialAuthResolvedRef = useRef(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [discordRedirectError, setDiscordRedirectError] = useState<string | null>(
+    null
+  );
   const [discordSync, setDiscordSync] = useState<DiscordSyncSnapshot | null>(
     () =>
       initial.activeTournamentId
@@ -570,6 +573,16 @@ export default function App() {
 
   const activeOwnerId =
     user?.uid ?? gmailAccount?.uid ?? discordAccount?.discordId ?? 'local';
+
+  const cloudStorageUserId = useMemo(() => {
+    if (discordAccount && !discordAccount.isGuest && discordAccount.discordId) {
+      const safeDiscordId = discordAccount.discordId
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 128);
+      if (safeDiscordId) return safeDiscordId;
+    }
+    return user?.uid ?? '';
+  }, [discordAccount, user]);
 
   const activeTournament = useMemo(
     () =>
@@ -1203,25 +1216,51 @@ export default function App() {
   );
 
   const persistTournamentToCloud = useCallback(
-    async (uid: string, tournament: Tournament, allowParentRetry = true) => {
+    async (
+      storageUserId: string,
+      tournament: Tournament,
+      allowParentRetry = true
+    ) => {
       const currentUser = auth.currentUser;
-      if (!currentUser || currentUser.uid !== uid) {
+      if (!currentUser || !storageUserId) {
         return;
       }
 
+      const safeStorageUserId = storageUserId
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 128);
+      if (!safeStorageUserId) return;
+
       const safeId = tournament.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
-      const path = `users/${uid}/tournaments/${safeId}`;
+      const path = `users/${safeStorageUserId}/tournaments/${safeId}`;
       try {
         const profileReady = await ensureUserProfileDoc(currentUser);
-        if (!profileReady || auth.currentUser?.uid !== uid) return;
+        if (!profileReady || auth.currentUser?.uid !== currentUser.uid) return;
 
-        const sanitized = sanitizeTournamentPayload(tournament, uid);
+        if (safeStorageUserId !== currentUser.uid) {
+          await claimDiscordSyncLink({
+            discordId: safeStorageUserId,
+            username:
+              discordAccount?.username ||
+              currentUser.displayName ||
+              'Organizer',
+            isGuest: false,
+          });
+        }
+
+        const sanitized = sanitizeTournamentPayload(tournament, currentUser.uid);
         const {
           id: _immutableId,
           ownerId: _immutableOwnerId,
           ...updatableFields
         } = sanitized;
-        const ref = doc(db, 'users', uid, 'tournaments', String(sanitized.id));
+        const ref = doc(
+          db,
+          'users',
+          safeStorageUserId,
+          'tournaments',
+          String(sanitized.id)
+        );
 
         const writeUpdateReplacingFields = async () => {
           try {
@@ -1295,7 +1334,7 @@ export default function App() {
                 const hasLegacyTournamentSchema =
                   !serverData ||
                   !(serverData.createdAt instanceof Timestamp) ||
-                  serverData.ownerId !== uid ||
+                  serverData.ownerId !== currentUser.uid ||
                   serverData.id !== String(sanitized.id) ||
                   requiredTournamentKeys.some((k) => !(k in serverData)) ||
                   Object.keys(serverData).some(
@@ -1379,7 +1418,12 @@ export default function App() {
         const activeShareId =
           liveShareMapRef.current[tournament.id] ?? liveShareMapRef.current[safeId];
         if (activeShareId) {
-          await persistLiveShareToCloud(uid, tournament, activeShareId, true);
+          await persistLiveShareToCloud(
+            currentUser.uid,
+            tournament,
+            activeShareId,
+            true
+          );
         }
         setCloudNotice(null);
       } catch (error) {
@@ -1401,23 +1445,23 @@ export default function App() {
             ? String((error as { code?: unknown }).code || '')
             : '';
         if (allowParentRetry && errCode.includes('permission-denied')) {
-          delete userProfilePromiseRef.current[uid];
+          delete userProfilePromiseRef.current[currentUser.uid];
           knownCloudIdsRef.current.delete(safeId);
           const refreshed = await ensureUserProfileDoc(currentUser);
           if (refreshed) {
-            await persistTournamentToCloud(uid, tournament, false);
+            await persistTournamentToCloud(safeStorageUserId, tournament, false);
             return;
           }
         }
         handleFirestoreError(error, OperationType.WRITE, path);
       }
     },
-    [ensureUserProfileDoc, persistLiveShareToCloud]
+    [discordAccount?.username, ensureUserProfileDoc, persistLiveShareToCloud]
   );
 
-  // Sync user profile and subscribe to tournaments when signed in
+  // Sync user profile and subscribe to tournaments under users/{user.id}/tournaments
   useEffect(() => {
-    if (!authReady || !user) {
+    if (!authReady || !user || !cloudStorageUserId) {
       knownCloudIdsRef.current.clear();
       knownLiveCloudIdsRef.current.clear();
       seededUidRef.current = null;
@@ -1429,11 +1473,19 @@ export default function App() {
       return;
     }
 
+    knownCloudIdsRef.current.clear();
     let unsubTournaments: (() => void) | undefined;
     let cancelled = false;
 
     const setupCloud = async () => {
       await ensureUserProfileDoc(user);
+      if (discordAccount && !discordAccount.isGuest && cloudStorageUserId !== user.uid) {
+        await claimDiscordSyncLink({
+          discordId: cloudStorageUserId,
+          username: discordAccount.username,
+          isGuest: false,
+        }).catch(() => undefined);
+      }
 
       if (cancelled) return;
 
@@ -1463,9 +1515,9 @@ export default function App() {
 
       if (cancelled) return;
 
-      const colPath = `users/${user.uid}/tournaments`;
+      const colPath = `users/${cloudStorageUserId}/tournaments`;
       const q = query(
-        collection(db, 'users', user.uid, 'tournaments'),
+        collection(db, 'users', cloudStorageUserId, 'tournaments'),
         where('ownerId', '==', user.uid),
         limit(100)
       );
@@ -1508,17 +1560,21 @@ export default function App() {
             } catch {
               userEmptied = false;
             }
-            if (!userEmptied && seededUidRef.current !== user.uid) {
-              seededUidRef.current = user.uid;
-              const localSeed =
-                tournamentsRef.current[0] ?? createSampleTournament(user.uid);
-              await persistTournamentToCloud(user.uid, {
-                ...localSeed,
-                ownerId: user.uid,
-              });
+            if (!userEmptied && seededUidRef.current !== cloudStorageUserId) {
+              seededUidRef.current = cloudStorageUserId;
+              const localToSync =
+                tournamentsRef.current.length > 0
+                  ? tournamentsRef.current
+                  : [createSampleTournament(user.uid)];
+              for (const localItem of localToSync) {
+                await persistTournamentToCloud(cloudStorageUserId, {
+                  ...localItem,
+                  ownerId: user.uid,
+                });
+              }
               return;
             }
-            seededUidRef.current = user.uid;
+            seededUidRef.current = cloudStorageUserId;
             setTournaments([]);
             setActiveTournamentId('');
             return;
@@ -1549,17 +1605,24 @@ export default function App() {
       cancelled = true;
       unsubTournaments?.();
     };
-  }, [authReady, user, ensureUserProfileDoc, persistTournamentToCloud]);
+  }, [
+    authReady,
+    user,
+    cloudStorageUserId,
+    discordAccount,
+    ensureUserProfileDoc,
+    persistTournamentToCloud,
+  ]);
 
   // Automatically flush active tournament & live share updates when transitioning back online
   const prevOnlineRef = useRef(isOnline);
   useEffect(() => {
     const wasOffline = !prevOnlineRef.current;
     prevOnlineRef.current = isOnline;
-    if (wasOffline && isOnline && user && activeTournament) {
-      void persistTournamentToCloud(user.uid, activeTournament);
+    if (wasOffline && isOnline && user && cloudStorageUserId && activeTournament) {
+      void persistTournamentToCloud(cloudStorageUserId, activeTournament);
     }
-  }, [isOnline, user, activeTournament, persistTournamentToCloud]);
+  }, [isOnline, user, cloudStorageUserId, activeTournament, persistTournamentToCloud]);
 
   const scheduleCloudSync = useCallback(
     (tournament: Tournament) => {
@@ -1567,15 +1630,15 @@ export default function App() {
       if (syncTimersRef.current[key]) {
         window.clearTimeout(syncTimersRef.current[key]);
       }
-      if (user) {
-        const uid = user.uid;
+      if (user && cloudStorageUserId) {
+        const targetUid = cloudStorageUserId;
         syncTimersRef.current[key] = window.setTimeout(() => {
           delete syncTimersRef.current[key];
-          void persistTournamentToCloud(uid, tournament);
+          void persistTournamentToCloud(targetUid, tournament);
         }, 700);
       }
     },
-    [user, persistTournamentToCloud]
+    [user, cloudStorageUserId, persistTournamentToCloud]
   );
 
   const activeSafeId = activeTournament
@@ -1674,15 +1737,15 @@ export default function App() {
     setDiscordSyncNotice(null);
   }, [activeTournamentId]);
 
-  // Real-time Firestore listener for tournaments/{tournamentId}/teams & private bot group limit
+  // Real-time Firestore listener for users/{user.id}/tournaments/{tournamentId}/teams & private bot config
   useEffect(() => {
     if (!authReady || !activeTournamentId || urlSession.mode !== 'admin') {
       return;
     }
 
     let cancelled = false;
-    if (user && isOnline && isFirebaseConfigured) {
-      void loadPrivateDiscordBotConfig(activeTournamentId)
+    if (user && cloudStorageUserId && isOnline && isFirebaseConfigured) {
+      void loadPrivateDiscordBotConfig(activeTournamentId, cloudStorageUserId)
         .then((cfg) => {
           if (!cancelled) {
             setBotTeamsPerGroupLimit(cfg.teamsPerGroupLimit);
@@ -1693,6 +1756,7 @@ export default function App() {
       const unsubVerified = subscribeTournamentVerifiedTeams(
         activeTournamentId,
         user.uid,
+        cloudStorageUserId,
         (nextTeams) => {
           if (cancelled) return;
           setVerifiedTeams(nextTeams);
@@ -1704,7 +1768,7 @@ export default function App() {
             const snap: DiscordSyncSnapshot = {
               syncedAt: new Date().toISOString(),
               totalCount: nextTeams.length,
-              sourcePath: `tournaments/${activeTournamentId}/teams`,
+              sourcePath: `users/${cloudStorageUserId}/tournaments/${activeTournamentId}/teams`,
               groups,
             };
             setDiscordSync(snap);
@@ -1728,7 +1792,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, activeTournamentId, urlSession.mode, user, isOnline]);
+  }, [authReady, activeTournamentId, urlSession.mode, user, cloudStorageUserId, isOnline]);
 
   const updateActiveTournament = useCallback(
     (updater: (prev: Tournament) => Tournament) => {
@@ -2087,14 +2151,28 @@ export default function App() {
     []
   );
 
-  const handleQuickGuestDiscordLogin = useCallback(
-    (customName?: string): DiscordOrganizerAccount => {
-      const account = createGuestDiscordAccount(customName);
-      handleLoginDiscordAccount(account);
-      return account;
-    },
-    [handleLoginDiscordAccount]
-  );
+  // Consume any pending Discord OAuth2 redirect result (from auth-callback.html or direct root hash)
+  useEffect(() => {
+    let cancelled = false;
+    void consumePendingDiscordRedirectResult().then((res) => {
+      if (cancelled || !res) return;
+      if (res.account) {
+        setDiscordRedirectError(null);
+        handleLoginDiscordAccount(res.account);
+        setHasEnteredWorkspace(true);
+        setDiscordSyncNotice(
+          `Discord connected as ${res.account.globalName || res.account.username} (User ID: ${res.account.discordId})`
+        );
+        window.setTimeout(() => setDiscordSyncNotice(null), 4500);
+      } else if (res.error) {
+        setDiscordRedirectError(res.error);
+        setCloudNotice(res.error);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [handleLoginDiscordAccount]);
 
   const handleSignOutAll = async () => {
     try {
@@ -2124,8 +2202,8 @@ export default function App() {
     if (created.matches[0]) setActiveMatchId(created.matches[0].id);
     setActiveTab('standings');
     setWizardOpen(false);
-    if (user) {
-      void persistTournamentToCloud(user.uid, created);
+    if (user && cloudStorageUserId) {
+      void persistTournamentToCloud(cloudStorageUserId, created);
     }
   };
 
@@ -2154,8 +2232,8 @@ export default function App() {
     };
     setTournaments((prev) => [copy, ...prev]);
     setActiveTournamentId(copy.id);
-    if (user) {
-      void persistTournamentToCloud(user.uid, copy);
+    if (user && cloudStorageUserId) {
+      void persistTournamentToCloud(cloudStorageUserId, copy);
     }
   };
 
@@ -2178,7 +2256,7 @@ export default function App() {
     if (remaining.length === 0) {
       setEmptiedFlag();
       if (user) {
-        seededUidRef.current = user.uid;
+        seededUidRef.current = cloudStorageUserId || user.uid;
       }
     }
 
@@ -2199,10 +2277,12 @@ export default function App() {
       setLiveShareMap(nextMap);
       saveLiveShareMap(nextMap);
     }
-    if (user) {
-      const path = `users/${user.uid}/tournaments/${safeId}`;
+    if (user && cloudStorageUserId) {
+      const path = `users/${cloudStorageUserId}/tournaments/${safeId}`;
       try {
-        await deleteDoc(doc(db, 'users', user.uid, 'tournaments', safeId));
+        await deleteDoc(
+          doc(db, 'users', cloudStorageUserId, 'tournaments', safeId)
+        );
         if (linkedShareId) {
           void deleteDoc(doc(db, 'liveShares', linkedShareId)).catch(() => undefined);
           knownLiveCloudIdsRef.current.delete(linkedShareId);
@@ -2231,8 +2311,8 @@ export default function App() {
     setActiveTournamentId(sample.id);
     setActiveMatchId(sample.matches[0].id);
     setActiveTab('standings');
-    if (user) {
-      void persistTournamentToCloud(user.uid, sample);
+    if (user && cloudStorageUserId) {
+      void persistTournamentToCloud(cloudStorageUserId, sample);
     }
   };
 
@@ -2282,8 +2362,8 @@ export default function App() {
     setHasEnteredWorkspace(true);
     setAuthModalOpen(false);
 
-    if (user) {
-      void persistTournamentToCloud(user.uid, configured);
+    if (user && cloudStorageUserId) {
+      void persistTournamentToCloud(cloudStorageUserId, configured);
     }
   };
 
@@ -2787,8 +2867,8 @@ export default function App() {
     setActiveTournamentId(normalized.id);
     if (normalized.matches[0]) setActiveMatchId(normalized.matches[0].id);
     setActiveTab('standings');
-    if (user) {
-      void persistTournamentToCloud(user.uid, normalized);
+    if (user && cloudStorageUserId) {
+      void persistTournamentToCloud(cloudStorageUserId, normalized);
     }
   };
 
@@ -3023,9 +3103,12 @@ export default function App() {
       const targetTourney = activeTournament;
       if (!targetTourney || entries.length === 0) return;
       const limitPerGroup = botTeamsPerGroupLimitRef.current || DISCORD_GROUP_SIZE;
+      const storageUid =
+        cloudStorageUserId || discordAccount?.discordId || user?.uid || '';
       const result = await addParsedTeamsToVerifiedRoster({
         tournamentId: targetTourney.id,
         tournamentName: targetTourney.name,
+        storageUserId: storageUid,
         existingTeams: verifiedTeamsRef.current,
         parsedEntries: entries,
         source: 'quick_paste',
@@ -3039,17 +3122,25 @@ export default function App() {
           : '';
       applyVerifiedRosterToTournament(
         result.teams,
-        `tournaments/${targetTourney.id}/teams`,
+        `users/${storageUid || 'local'}/tournaments/${targetTourney.id}/teams`,
         `Imported ${result.addedCount} team(s) into ${groupCount} group(s)${dupText}.`
       );
     },
-    [activeTournament, applyVerifiedRosterToTournament]
+    [
+      activeTournament,
+      cloudStorageUserId,
+      discordAccount?.discordId,
+      user?.uid,
+      applyVerifiedRosterToTournament,
+    ]
   );
 
   const handleRebalanceGroups = useCallback(async () => {
     const targetTourney = activeTournament;
     if (!targetTourney || verifiedTeamsRef.current.length === 0) return;
     const limitPerGroup = botTeamsPerGroupLimitRef.current || DISCORD_GROUP_SIZE;
+    const storageUid =
+      cloudStorageUserId || discordAccount?.discordId || user?.uid || '';
     setIsRebalancingDiscord(true);
     setDiscordSyncError(null);
     try {
@@ -3060,13 +3151,14 @@ export default function App() {
       const saved = await syncVerifiedTeamsToCloudAndLocal({
         tournamentId: targetTourney.id,
         tournamentName: targetTourney.name,
+        storageUserId: storageUid,
         teams: rebalanced,
         groupLimit: limitPerGroup,
       });
       const groupCount = Math.ceil(saved.length / limitPerGroup);
       applyVerifiedRosterToTournament(
         saved,
-        `tournaments/${targetTourney.id}/teams`,
+        `users/${storageUid || 'local'}/tournaments/${targetTourney.id}/teams`,
         `Re-balanced ${saved.length} teams into ${groupCount} group(s) (${limitPerGroup} per group).`
       );
     } catch (err) {
@@ -3076,26 +3168,35 @@ export default function App() {
     } finally {
       setIsRebalancingDiscord(false);
     }
-  }, [activeTournament, applyVerifiedRosterToTournament]);
+  }, [
+    activeTournament,
+    cloudStorageUserId,
+    discordAccount?.discordId,
+    user?.uid,
+    applyVerifiedRosterToTournament,
+  ]);
 
   const handleRemoveVerifiedTeam = useCallback(
     async (teamId: string) => {
       const targetTourney = activeTournament;
       if (!targetTourney) return;
       const limitPerGroup = botTeamsPerGroupLimitRef.current || DISCORD_GROUP_SIZE;
+      const storageUid =
+        cloudStorageUserId || discordAccount?.discordId || user?.uid || '';
       const remaining = verifiedTeamsRef.current.filter((t) => t.id !== teamId);
       setDiscordSyncError(null);
       try {
         const saved = await syncVerifiedTeamsToCloudAndLocal({
           tournamentId: targetTourney.id,
           tournamentName: targetTourney.name,
+          storageUserId: storageUid,
           teams: remaining,
           deletedTeamIds: [teamId],
           groupLimit: limitPerGroup,
         });
         applyVerifiedRosterToTournament(
           saved,
-          `tournaments/${targetTourney.id}/teams`,
+          `users/${storageUid || 'local'}/tournaments/${targetTourney.id}/teams`,
           saved.length > 0
             ? `Removed team & shifted ${saved.length} remaining teams cleanly.`
             : 'Removed verified team.'
@@ -3106,7 +3207,13 @@ export default function App() {
         );
       }
     },
-    [activeTournament, applyVerifiedRosterToTournament]
+    [
+      activeTournament,
+      cloudStorageUserId,
+      discordAccount?.discordId,
+      user?.uid,
+      applyVerifiedRosterToTournament,
+    ]
   );
 
   const handleSyncLiveDiscordSlots = useCallback(async () => {
@@ -3118,12 +3225,14 @@ export default function App() {
     const activeDiscord = discordAccount ?? loadStoredDiscordAccount();
     const currentUser = auth.currentUser;
     const limitPerGroup = botTeamsPerGroupLimitRef.current || DISCORD_GROUP_SIZE;
+    const storageUid =
+      cloudStorageUserId || activeDiscord?.discordId || currentUser?.uid || '';
 
     setIsSyncingDiscord(true);
     try {
       const backendResult = await triggerDiscordBotSyncBackend({
         tournamentId: targetTourney.id,
-        userId: activeOwnerId,
+        userId: storageUid || activeOwnerId,
       });
 
       if (currentUser && isFirebaseConfigured) {
@@ -3171,6 +3280,7 @@ export default function App() {
             const merged = await addParsedTeamsToVerifiedRoster({
               tournamentId: targetTourney.id,
               tournamentName: targetTourney.name,
+              storageUserId: storageUid,
               existingTeams: currentVerified,
               parsedEntries: freshEntries,
               source: 'discord_bot',
@@ -3198,7 +3308,7 @@ export default function App() {
       const groupCount = Math.ceil(currentVerified.length / limitPerGroup);
       applyVerifiedRosterToTournament(
         currentVerified,
-        `tournaments/${targetTourney.id}/teams`,
+        `users/${storageUid || 'local'}/tournaments/${targetTourney.id}/teams`,
         backendResult.pendingBackend
           ? `Synced ${currentVerified.length} verified teams into ${groupCount} group(s) (${limitPerGroup}/group).`
           : `${backendResult.message} (${currentVerified.length} teams · ${groupCount} group(s))`
@@ -3213,6 +3323,7 @@ export default function App() {
   }, [
     activeTournament,
     activeOwnerId,
+    cloudStorageUserId,
     discordAccount,
     ensureUserProfileDoc,
     applyVerifiedRosterToTournament,
@@ -3545,6 +3656,7 @@ export default function App() {
           isOpen={true}
           mode="gate"
           initialStep={isAuthenticated ? 'setup' : 'login'}
+          externalError={discordRedirectError}
           isOnline={isOnline}
           firebaseUser={user}
           gmailAccount={gmailAccount}
@@ -3843,17 +3955,22 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleOpenAuthSetup('login')}
-                      title={`Discord: ${discordAccount.globalName || discordAccount.username} (${discordAccount.discordId}) — Tap to open Discord Login / Account`}
+                      title={`Discord: ${discordAccount.globalName || discordAccount.username} (ID: ${discordAccount.discordId}) — Tap to open Discord Login / Account`}
                       aria-label={`Open Discord Login / Account for ${discordAccount.globalName || discordAccount.username}`}
-                      className="inline-flex max-w-[11rem] items-center gap-1.5 rounded-full border border-[#5865F2]/50 bg-[#5865F2]/15 py-1 pl-1 pr-2.5 text-[11px] font-semibold text-slate-100 hover:bg-[#5865F2]/25 active:scale-[0.98] transition-colors shrink-0 touch-manipulation cursor-pointer"
+                      className="inline-flex max-w-[12.5rem] items-center gap-1.5 rounded-full border border-[#5865F2]/50 bg-[#5865F2]/15 py-0.5 pl-1 pr-2.5 text-left text-slate-100 hover:bg-[#5865F2]/25 active:scale-[0.98] transition-colors shrink-0 touch-manipulation cursor-pointer"
                     >
                       <img
                         src={discordAccount.avatarUrl}
-                        alt={discordAccount.username}
-                        className="h-5 w-5 rounded-full object-cover border border-[#5865F2]/70 shrink-0"
+                        alt={discordAccount.globalName || discordAccount.username}
+                        className="h-6 w-6 rounded-full object-cover border border-[#5865F2]/70 shrink-0"
                       />
-                      <span className="truncate">
-                        {discordAccount.globalName || discordAccount.username}
+                      <span className="min-w-0 flex flex-col leading-tight">
+                        <span className="truncate text-[11px] font-semibold">
+                          {discordAccount.globalName || discordAccount.username}
+                        </span>
+                        <span className="truncate font-mono text-[9px] text-indigo-300/90">
+                          ID: {discordAccount.discordId}
+                        </span>
                       </span>
                     </button>
                   ) : (
@@ -4343,12 +4460,12 @@ export default function App() {
           onClose={() => setConnectBotModalOpen(false)}
           tournamentId={activeTournament.id}
           tournamentName={activeTournament.name}
+          storageUserId={cloudStorageUserId}
           discordAccount={discordAccount}
           onOpenAuthModal={() => {
             setConnectBotModalOpen(false);
             handleOpenAuthSetup('login');
           }}
-          onQuickGuestLogin={handleQuickGuestDiscordLogin}
           onSyncNow={() => void handleSyncLiveDiscordSlots()}
           onConfigSaved={(cfg) => {
             setBotTeamsPerGroupLimit(cfg.teamsPerGroupLimit);
@@ -4373,6 +4490,7 @@ export default function App() {
         isOpen={authModalOpen}
         mode="modal"
         initialStep={authModalStep}
+        externalError={discordRedirectError}
         isOnline={isOnline}
         firebaseUser={user}
         gmailAccount={gmailAccount}

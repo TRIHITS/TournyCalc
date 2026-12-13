@@ -50,6 +50,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/api/')) return;
+  if (url.pathname.endsWith('/auth-callback.html')) return;
   if (
     url.pathname.includes('/@vite/') ||
     url.pathname.includes('/@react-refresh') ||

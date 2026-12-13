@@ -167,7 +167,7 @@ service cloud.firestore {
         && (list.size() == 0 || list[0] is int);
     }
 
-    function isValidTournament(data, userId, tournamentId) {
+    function isValidTournament(data, tournamentId) {
       return data.keys().hasAll([
           'id', 'ownerId', 'name', 'stage', 'format', 'activeGroupId',
           'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
@@ -183,7 +183,6 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.id == tournamentId
         && isValidId(data.ownerId)
-        && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && (!('shareId' in data) || isValidId(data.shareId))
         && (!('operatorKey' in data) || (data.operatorKey is string && data.operatorKey.size() <= 80))
@@ -279,6 +278,93 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/discordLinks/$(discordId)).data.ownerUid == request.auth.uid;
     }
 
+    function hasExistingScopedTournamentOwner(userId, tournamentId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/tournaments/$(tournamentId))
+        && get(/databases/$(database)/documents/users/$(userId)/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasValidScopedTournamentParent(userId, tournamentId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/tournaments/$(tournamentId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidDiscordPrivateConfig(data, tournamentId, configId) {
+      return configId == 'discord'
+        && data.keys().hasAll([
+          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
+          'targetChannelId', 'autoCreateConfirmedChannel', 'requiredMentions',
+          'teamsPerGroupLimit', 'autoConfirmInDiscord', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
+          'targetChannelId', 'autoCreateConfirmedChannel', 'confirmedChannelId',
+          'requiredMentions', 'teamsPerGroupLimit', 'autoConfirmInDiscord',
+          'lastVerifiedBotName', 'lastVerifiedChannelName', 'createdAt', 'updatedAt'
+        ])
+        && data.id == 'discord'
+        && isValidId(data.tournamentId)
+        && data.tournamentId == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.syncSourceMode in ['registrations', 'confirmed']
+        && data.botToken is string
+        && data.botToken.size() <= 256
+        && data.targetChannelId is string
+        && data.targetChannelId.size() <= 64
+        && data.autoCreateConfirmedChannel is bool
+        && (!('confirmedChannelId' in data) || (data.confirmedChannelId is string && data.confirmedChannelId.size() <= 64))
+        && data.requiredMentions is int
+        && data.requiredMentions >= 0
+        && data.requiredMentions <= 5
+        && data.teamsPerGroupLimit is int
+        && data.teamsPerGroupLimit >= 2
+        && data.teamsPerGroupLimit <= 24
+        && data.autoConfirmInDiscord is bool
+        && (!('lastVerifiedBotName' in data) || (data.lastVerifiedBotName is string && data.lastVerifiedBotName.size() <= 100))
+        && (!('lastVerifiedChannelName' in data) || (data.lastVerifiedChannelName is string && data.lastVerifiedChannelName.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerifiedDiscordTeam(data, tournamentId, teamId) {
+      return data.keys().hasAll([
+          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName',
+          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName', 'tag',
+          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == teamId
+        && isValidId(data.tournamentId)
+        && data.tournamentId == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.slotNumber is int
+        && data.slotNumber >= 1
+        && data.slotNumber <= 500
+        && data.teamName is string
+        && data.teamName.size() >= 1
+        && data.teamName.size() <= 100
+        && (!('tag' in data) || (data.tag is string && data.tag.size() <= 10))
+        && data.players is list
+        && data.players.size() <= 6
+        && (data.players.size() == 0 || data.players[0] is string)
+        && data.verified is bool
+        && data.source in ['discord_bot', 'quick_paste', 'manual']
+        && data.subGroupIndex is int
+        && data.subGroupIndex >= 0
+        && data.subGroupIndex <= 50
+        && data.subGroupLabel is string
+        && data.subGroupLabel.size() >= 1
+        && data.subGroupLabel.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Verified Discord Sync ID -> Firebase Auth owner mapping
     match /discordLinks/{discordId} {
       allow get: if isSignedIn()
@@ -331,26 +417,33 @@ service cloud.firestore {
         ]);
       allow delete: if isOwner(userId);
 
-      // Tournaments subcollection protected by Master Gate
+      // Tournaments subcollection scoped under Firebase UID or verified Discord User ID
       match /tournaments/{tournamentId} {
-        allow get: if isOwner(userId)
-          && isValidId(tournamentId);
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(tournamentId)
+          && (isOwner(userId) || isDiscordSyncOwner(userId))
+          && (resource == null || resource.data.ownerId == request.auth.uid);
 
         allow list: if isSignedIn()
-          && request.auth.uid == userId
           && resource.data.ownerId == request.auth.uid;
 
-        allow create: if isOwner(userId)
+        allow create: if isSignedIn()
+          && isValidId(userId)
           && isValidId(tournamentId)
-          && isValidTournament(incoming(), userId, tournamentId)
-          && hasValidUserParent(userId)
+          && isValidTournament(incoming(), tournamentId)
+          && hasValidUserParent(request.auth.uid)
+          && (isOwner(userId) || isDiscordSyncOwner(userId))
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
-        allow update: if isOwner(userId)
+        allow update: if isSignedIn()
+          && isValidId(userId)
           && isValidId(tournamentId)
-          && isValidTournament(incoming(), userId, tournamentId)
-          && hasValidUserParent(userId)
+          && isValidTournament(incoming(), tournamentId)
+          && hasValidUserParent(request.auth.uid)
+          && (isOwner(userId) || isDiscordSyncOwner(userId))
+          && existing().ownerId == request.auth.uid
           && incoming().id == existing().id
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
@@ -363,9 +456,116 @@ service cloud.firestore {
             || isFullWorkspaceSyncAction()
           );
 
-        allow delete: if isOwner(userId)
+        allow delete: if isSignedIn()
+          && isValidId(userId)
           && isValidId(tournamentId)
-          && hasValidUserParent(userId);
+          && hasValidUserParent(request.auth.uid)
+          && (isOwner(userId) || isDiscordSyncOwner(userId))
+          && existing().ownerId == request.auth.uid;
+
+        // Private multi-bot config & token (scoped under organizer Discord User ID or Firebase UID)
+        match /privateConfig/{configId} {
+          allow get: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && configId == 'discord'
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasExistingScopedTournamentOwner(userId, tournamentId)
+            && (resource == null || resource.data.ownerId == request.auth.uid);
+
+          allow list: if false;
+
+          allow create: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && configId == 'discord'
+            && isValidDiscordPrivateConfig(incoming(), tournamentId, configId)
+            && hasValidUserParent(request.auth.uid)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasValidScopedTournamentParent(userId, tournamentId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+
+          allow update: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && configId == 'discord'
+            && isValidDiscordPrivateConfig(incoming(), tournamentId, configId)
+            && hasValidUserParent(request.auth.uid)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasValidScopedTournamentParent(userId, tournamentId)
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().tournamentId == existing().tournamentId
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'syncSourceMode', 'botToken', 'targetChannelId',
+              'autoCreateConfirmedChannel', 'confirmedChannelId',
+              'requiredMentions', 'teamsPerGroupLimit', 'autoConfirmInDiscord',
+              'lastVerifiedBotName', 'lastVerifiedChannelName', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && configId == 'discord'
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && existing().ownerId == request.auth.uid;
+        }
+
+        // Confirmed teams synced from Discord bot or Quick Paste (scoped under organizer User ID)
+        match /teams/{teamId} {
+          allow get: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && isValidId(teamId)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasExistingScopedTournamentOwner(userId, tournamentId)
+            && (resource == null || resource.data.ownerId == request.auth.uid);
+
+          allow list: if isSignedIn()
+            && resource.data.tournamentId == tournamentId
+            && resource.data.ownerId == request.auth.uid;
+
+          allow create: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && isValidId(teamId)
+            && isValidVerifiedDiscordTeam(incoming(), tournamentId, teamId)
+            && hasValidUserParent(request.auth.uid)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasValidScopedTournamentParent(userId, tournamentId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+
+          allow update: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && isValidId(teamId)
+            && isValidVerifiedDiscordTeam(incoming(), tournamentId, teamId)
+            && hasValidUserParent(request.auth.uid)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && hasValidScopedTournamentParent(userId, tournamentId)
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().tournamentId == existing().tournamentId
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'slotNumber', 'teamName', 'tag', 'players', 'verified',
+              'source', 'subGroupIndex', 'subGroupLabel', 'updatedAt'
+            ]);
+
+          allow delete: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(tournamentId)
+            && isValidId(teamId)
+            && (isOwner(userId) || isDiscordSyncOwner(userId))
+            && existing().ownerId == request.auth.uid;
+        }
 
         // Multi-organizer Discord bot registrations (populated by organizer bot via Admin SDK)
         match /registrations/{registrationId} {
@@ -709,7 +909,8 @@ service cloud.firestore {
           && resource.data.shareId == shareId
           && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
 
-        allow create: if isValidId(shareId)
+        allow create: if isSignedIn()
+          && isValidId(shareId)
           && isValidId(registrationId)
           && isValidRegistrationContact(incoming(), shareId, registrationId)
           && incoming().createdAt == request.time
@@ -761,84 +962,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
     }
 
-    function isValidDiscordPrivateConfig(data, tournamentId, configId) {
-      return configId == 'discord'
-        && data.keys().hasAll([
-          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
-          'targetChannelId', 'autoCreateConfirmedChannel', 'requiredMentions',
-          'teamsPerGroupLimit', 'autoConfirmInDiscord', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
-          'targetChannelId', 'autoCreateConfirmedChannel', 'confirmedChannelId',
-          'requiredMentions', 'teamsPerGroupLimit', 'autoConfirmInDiscord',
-          'lastVerifiedBotName', 'lastVerifiedChannelName', 'createdAt', 'updatedAt'
-        ])
-        && data.id == 'discord'
-        && isValidId(data.tournamentId)
-        && data.tournamentId == tournamentId
-        && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
-        && data.syncSourceMode in ['registrations', 'confirmed']
-        && data.botToken is string
-        && data.botToken.size() <= 256
-        && data.targetChannelId is string
-        && data.targetChannelId.size() <= 64
-        && data.autoCreateConfirmedChannel is bool
-        && (!('confirmedChannelId' in data) || (data.confirmedChannelId is string && data.confirmedChannelId.size() <= 64))
-        && data.requiredMentions is int
-        && data.requiredMentions >= 0
-        && data.requiredMentions <= 5
-        && data.teamsPerGroupLimit is int
-        && data.teamsPerGroupLimit >= 2
-        && data.teamsPerGroupLimit <= 24
-        && data.autoConfirmInDiscord is bool
-        && (!('lastVerifiedBotName' in data) || (data.lastVerifiedBotName is string && data.lastVerifiedBotName.size() <= 100))
-        && (!('lastVerifiedChannelName' in data) || (data.lastVerifiedChannelName is string && data.lastVerifiedChannelName.size() <= 100))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidVerifiedDiscordTeam(data, tournamentId, teamId) {
-      return data.keys().hasAll([
-          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName',
-          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName', 'tag',
-          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
-          'createdAt', 'updatedAt'
-        ])
-        && isValidId(data.id)
-        && data.id == teamId
-        && isValidId(data.tournamentId)
-        && data.tournamentId == tournamentId
-        && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
-        && data.slotNumber is int
-        && data.slotNumber >= 1
-        && data.slotNumber <= 500
-        && data.teamName is string
-        && data.teamName.size() >= 1
-        && data.teamName.size() <= 100
-        && (!('tag' in data) || (data.tag is string && data.tag.size() <= 10))
-        && data.players is list
-        && data.players.size() <= 6
-        && (data.players.size() == 0 || data.players[0] is string)
-        && data.verified is bool
-        && data.source in ['discord_bot', 'quick_paste', 'manual']
-        && data.subGroupIndex is int
-        && data.subGroupIndex >= 0
-        && data.subGroupIndex <= 50
-        && data.subGroupLabel is string
-        && data.subGroupLabel.size() >= 1
-        && data.subGroupLabel.size() <= 32
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    // Owner-gated top-level tournament registry supporting private bot config & verified Discord teams
+    // Legacy owner-gated top-level tournament registry (preserved for backward compatibility)
     match /tournaments/{tournamentId} {
       allow get: if isSignedIn()
         && isValidId(tournamentId)

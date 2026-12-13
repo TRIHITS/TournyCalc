@@ -595,7 +595,7 @@
     },
     "DiscordPrivateConfig": {
       "title": "DiscordPrivateConfig",
-      "description": "Private organizer-only Discord multi-bot configuration stored at tournaments/{tournamentId}/privateConfig/discord.",
+      "description": "Private organizer-only Discord multi-bot configuration stored at users/{userId}/tournaments/{tournamentId}/privateConfig/discord (or legacy tournaments/{tournamentId}/privateConfig/discord).",
       "type": "object",
       "properties": {
         "id": {
@@ -680,7 +680,7 @@
     },
     "VerifiedDiscordTeam": {
       "title": "VerifiedDiscordTeam",
-      "description": "Confirmed team entry stored at tournaments/{tournamentId}/teams/{teamId} and split into 12-team sub-groups.",
+      "description": "Confirmed team entry stored at users/{userId}/tournaments/{tournamentId}/teams/{teamId} (or legacy tournaments/{tournamentId}/teams/{teamId}) and split into 12-team sub-groups.",
       "type": "object",
       "properties": {
         "id": {
@@ -771,7 +771,19 @@
       "schema": {
         "$ref": "#/entities/Tournament"
       },
-      "description": "Tournaments belonging to organizer {userId}, protected by Master Gate relational check."
+      "description": "Tournaments belonging to organizer {userId} (Firebase UID or verified linked Discord User ID), protected by Master Gate owner checks."
+    },
+    "/users/{userId}/tournaments/{tournamentId}/privateConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/DiscordPrivateConfig"
+      },
+      "description": "Private organizer-only Discord multi-bot settings stored under the organizer's scoped tournament path."
+    },
+    "/users/{userId}/tournaments/{tournamentId}/teams/{teamId}": {
+      "schema": {
+        "$ref": "#/entities/VerifiedDiscordTeam"
+      },
+      "description": "Confirmed Discord/Quick-Paste teams synced in real time under the organizer's scoped tournament path and split into 12-team sub-groups."
     },
     "/users/{userId}/tournaments/{tournamentId}/registrations/{registrationId}": {
       "schema": {

@@ -407,7 +407,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <div className="truncate font-mono-num text-[10px] text-amber-400/90">
                   {discordAccount
-                    ? `Discord · ${discordAccount.discordId}`
+                    ? `ID: ${discordAccount.discordId}`
                     : gmailAccount
                       ? `${gmailAccount.organizerId} · ${gmailAccount.email}`
                       : user?.email

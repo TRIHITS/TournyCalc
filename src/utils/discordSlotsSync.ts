@@ -1387,9 +1387,15 @@ export function formatDiscordSyncUiError(
   return rawMessage || fallback;
 }
 
-export async function ensureTopTournamentRegistry(
+function resolveStorageUserId(storageUserId?: string): string {
+  const cleaned = sanitizeSafeId(storageUserId || '');
+  if (cleaned) return cleaned;
+  return sanitizeSafeId(auth.currentUser?.uid || '');
+}
+
+export async function ensureScopedTournamentDocForSubcollections(
   tournamentId: string,
-  tournamentName: string
+  storageUserId?: string
 ): Promise<boolean> {
   if (!isFirebaseConfigured || !auth.currentUser) return false;
   const isVerifiedAuth =
@@ -1398,62 +1404,78 @@ export async function ensureTopTournamentRegistry(
   if (!isVerifiedAuth) return false;
 
   const safeId = sanitizeSafeId(tournamentId);
-  if (!safeId) return false;
-  const uid = auth.currentUser.uid;
-  const regRef = doc(db, 'tournaments', safeId);
-  const cleanName = String(tournamentName || 'Tournament').trim().slice(0, 100) || 'Tournament';
+  const resolvedUserId = resolveStorageUserId(storageUserId);
+  if (!safeId || !resolvedUserId) return false;
 
+  const uid = auth.currentUser.uid;
   try {
     const parentReady = await ensureVerifiedUserParentDoc();
     if (!parentReady) return false;
 
-    const existingSnap = await getDoc(regRef).catch(() => null);
-    if (existingSnap?.exists()) {
-      const data = existingSnap.data() as { ownerId?: string; name?: string };
-      if (data.ownerId !== uid) return false;
-      if (data.name !== cleanName) {
-        await updateDoc(regRef, {
-          name: cleanName,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      return true;
+    if (resolvedUserId !== uid) {
+      await claimDiscordSyncLink({
+        discordId: resolvedUserId,
+        username: auth.currentUser.displayName || 'Organizer',
+        isGuest: false,
+      });
     }
 
-    await setDoc(regRef, {
-      id: safeId,
-      ownerId: uid,
-      name: cleanName,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return true;
+    const scopedRef = doc(db, 'users', resolvedUserId, 'tournaments', safeId);
+    const scopedSnap = await getDoc(scopedRef).catch(() => null);
+    if (scopedSnap?.exists()) {
+      const data = scopedSnap.data() as { ownerId?: string };
+      return data.ownerId === uid;
+    }
+    return false;
   } catch (error) {
     if (isFirestoreOfflineError(error)) return false;
-    handleFirestoreError(error, OperationType.WRITE, `tournaments/${safeId}`);
+    return false;
   }
 }
 
 export async function loadPrivateDiscordBotConfig(
-  tournamentId: string
+  tournamentId: string,
+  storageUserId?: string
 ): Promise<DiscordPrivateBotConfig> {
   const localCfg = loadLocalPrivateDiscordConfig(tournamentId);
   if (!isFirebaseConfigured || !auth.currentUser) {
     return localCfg;
   }
   const safeId = sanitizeSafeId(tournamentId);
-  if (!safeId) return localCfg;
-  const configPath = `tournaments/${safeId}/privateConfig/discord`;
+  const resolvedUserId = resolveStorageUserId(storageUserId);
+  if (!safeId || !resolvedUserId) return localCfg;
+  const configPath = `users/${resolvedUserId}/tournaments/${safeId}/privateConfig/discord`;
   try {
-    const topSnap = await getDoc(doc(db, 'tournaments', safeId)).catch(() => null);
-    if (!topSnap?.exists()) return localCfg;
-    const snap = await getDoc(doc(db, 'tournaments', safeId, 'privateConfig', 'discord'));
-    if (!snap.exists()) return localCfg;
-    const normalized = normalizePrivateConfig(
-      snap.data() as Partial<DiscordPrivateBotConfig>
-    );
-    saveLocalPrivateDiscordConfig(tournamentId, normalized);
-    return normalized;
+    const parentSnap = await getDoc(
+      doc(db, 'users', resolvedUserId, 'tournaments', safeId)
+    ).catch(() => null);
+    if (parentSnap?.exists()) {
+      const snap = await getDoc(
+        doc(db, 'users', resolvedUserId, 'tournaments', safeId, 'privateConfig', 'discord')
+      );
+      if (snap.exists()) {
+        const normalized = normalizePrivateConfig(
+          snap.data() as Partial<DiscordPrivateBotConfig>
+        );
+        saveLocalPrivateDiscordConfig(tournamentId, normalized);
+        return normalized;
+      }
+    }
+    // Fallback read from legacy top-level tournaments/{safeId}/privateConfig/discord if present
+    const legacyParent = await getDoc(doc(db, 'tournaments', safeId)).catch(() => null);
+    if (legacyParent?.exists()) {
+      const legacySnap = await getDoc(
+        doc(db, 'tournaments', safeId, 'privateConfig', 'discord')
+      ).catch(() => null);
+      if (legacySnap?.exists()) {
+        const normalized = normalizePrivateConfig(
+          legacySnap.data() as Partial<DiscordPrivateBotConfig>
+        );
+        saveLocalPrivateDiscordConfig(tournamentId, normalized);
+        return normalized;
+      }
+    }
+    return localCfg;
   } catch (error) {
     if (isFirestoreOfflineError(error)) return localCfg;
     const msg = error instanceof Error ? error.message : String(error);
@@ -1466,8 +1488,9 @@ export async function loadPrivateDiscordBotConfig(
 
 export async function savePrivateDiscordBotConfig(
   tournamentId: string,
-  tournamentName: string,
-  config: DiscordPrivateBotConfig
+  _tournamentName: string,
+  config: DiscordPrivateBotConfig,
+  storageUserId?: string
 ): Promise<DiscordPrivateBotConfig> {
   const normalized = normalizePrivateConfig(config);
   saveLocalPrivateDiscordConfig(tournamentId, normalized);
@@ -1477,15 +1500,27 @@ export async function savePrivateDiscordBotConfig(
   }
 
   const safeId = sanitizeSafeId(tournamentId);
-  if (!safeId) return normalized;
+  const resolvedUserId = resolveStorageUserId(storageUserId);
+  if (!safeId || !resolvedUserId) return normalized;
   const uid = auth.currentUser.uid;
-  const configPath = `tournaments/${safeId}/privateConfig/discord`;
+  const configPath = `users/${resolvedUserId}/tournaments/${safeId}/privateConfig/discord`;
 
   try {
-    const registryReady = await ensureTopTournamentRegistry(safeId, tournamentName);
-    if (!registryReady) return normalized;
+    const parentExists = await ensureScopedTournamentDocForSubcollections(
+      safeId,
+      resolvedUserId
+    );
+    if (!parentExists) return normalized;
 
-    const configRef = doc(db, 'tournaments', safeId, 'privateConfig', 'discord');
+    const configRef = doc(
+      db,
+      'users',
+      resolvedUserId,
+      'tournaments',
+      safeId,
+      'privateConfig',
+      'discord'
+    );
     const existing = await getDoc(configRef).catch(() => null);
     const payload = {
       id: 'discord',
@@ -1542,7 +1577,8 @@ export async function savePrivateDiscordBotConfig(
 export async function testDiscordBotConnection(
   tournamentId: string,
   tournamentName: string,
-  config: DiscordPrivateBotConfig
+  config: DiscordPrivateBotConfig,
+  storageUserId?: string
 ): Promise<BotTestConnectionResult> {
   const normalized = normalizePrivateConfig(config);
   if (!normalized.targetChannelId) {
@@ -1566,7 +1602,12 @@ export async function testDiscordBotConnection(
 
   const baseApi = SYNC_API_BASE_URL.trim().replace(/\/+$/, '');
   if (!baseApi) {
-    await savePrivateDiscordBotConfig(tournamentId, tournamentName, normalized);
+    await savePrivateDiscordBotConfig(
+      tournamentId,
+      tournamentName,
+      normalized,
+      storageUserId
+    );
     return {
       ok: true,
       pendingBackend: true,
@@ -1580,6 +1621,7 @@ export async function testDiscordBotConnection(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tournamentId,
+        userId: resolveStorageUserId(storageUserId),
         syncSourceMode: normalized.syncSourceMode,
         botToken: normalized.botToken,
         targetChannelId: normalized.targetChannelId,
@@ -1611,11 +1653,16 @@ export async function testDiscordBotConnection(
         : `#${data.channelName}`
       : `#${normalized.targetChannelId}`;
 
-    await savePrivateDiscordBotConfig(tournamentId, tournamentName, {
-      ...normalized,
-      lastVerifiedBotName: verifiedBot,
-      lastVerifiedChannelName: verifiedChan,
-    });
+    await savePrivateDiscordBotConfig(
+      tournamentId,
+      tournamentName,
+      {
+        ...normalized,
+        lastVerifiedBotName: verifiedBot,
+        lastVerifiedChannelName: verifiedChan,
+      },
+      storageUserId
+    );
 
     return {
       ok: true,
@@ -1759,16 +1806,25 @@ export function verifiedTeamsToSlotGroups(
 export function subscribeTournamentVerifiedTeams(
   tournamentId: string,
   ownerUid: string,
+  storageUserId: string,
   onTeams: (teams: VerifiedDiscordTeam[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
   const safeId = sanitizeSafeId(tournamentId);
-  if (!safeId || !ownerUid || !isFirebaseConfigured) {
+  const resolvedUserId = resolveStorageUserId(storageUserId || ownerUid);
+  if (!safeId || !ownerUid || !resolvedUserId || !isFirebaseConfigured) {
     onTeams(loadLocalVerifiedTeams(tournamentId));
     return () => undefined;
   }
 
-  const colRef = collection(db, 'tournaments', safeId, 'teams');
+  const colRef = collection(
+    db,
+    'users',
+    resolvedUserId,
+    'tournaments',
+    safeId,
+    'teams'
+  );
   const q = query(
     colRef,
     where('tournamentId', '==', safeId),
@@ -1842,6 +1898,7 @@ export function subscribeTournamentVerifiedTeams(
 export async function syncVerifiedTeamsToCloudAndLocal(params: {
   tournamentId: string;
   tournamentName: string;
+  storageUserId?: string;
   teams: VerifiedDiscordTeam[];
   deletedTeamIds?: string[];
   groupLimit?: number;
@@ -1857,20 +1914,21 @@ export async function syncVerifiedTeamsToCloudAndLocal(params: {
   }
 
   const safeId = sanitizeSafeId(params.tournamentId);
-  if (!safeId) return balanced;
+  const resolvedUserId = resolveStorageUserId(params.storageUserId);
+  if (!safeId || !resolvedUserId) return balanced;
   const uid = auth.currentUser.uid;
-  const teamsPath = `tournaments/${safeId}/teams`;
+  const teamsPath = `users/${resolvedUserId}/tournaments/${safeId}/teams`;
 
   try {
-    const registryReady = await ensureTopTournamentRegistry(
+    const parentReady = await ensureScopedTournamentDocForSubcollections(
       safeId,
-      params.tournamentName
+      resolvedUserId
     );
-    if (!registryReady) return balanced;
+    if (!parentReady) return balanced;
 
     const existingSnap = await getDocs(
       query(
-        collection(db, 'tournaments', safeId, 'teams'),
+        collection(db, 'users', resolvedUserId, 'tournaments', safeId, 'teams'),
         where('tournamentId', '==', safeId),
         where('ownerId', '==', uid),
         limit(250)
@@ -1883,7 +1941,9 @@ export async function syncVerifiedTeamsToCloudAndLocal(params: {
       for (const delId of params.deletedTeamIds) {
         const cleanDelId = sanitizeSafeId(delId);
         if (cleanDelId && existingIds.has(cleanDelId)) {
-          batch.delete(doc(db, 'tournaments', safeId, 'teams', cleanDelId));
+          batch.delete(
+            doc(db, 'users', resolvedUserId, 'tournaments', safeId, 'teams', cleanDelId)
+          );
         }
       }
     }
@@ -1891,7 +1951,15 @@ export async function syncVerifiedTeamsToCloudAndLocal(params: {
     for (const team of balanced) {
       const cleanTeamId = sanitizeSafeId(team.id);
       if (!cleanTeamId) continue;
-      const ref = doc(db, 'tournaments', safeId, 'teams', cleanTeamId);
+      const ref = doc(
+        db,
+        'users',
+        resolvedUserId,
+        'tournaments',
+        safeId,
+        'teams',
+        cleanTeamId
+      );
       if (existingIds.has(cleanTeamId)) {
         batch.update(ref, {
           slotNumber: team.slotNumber,
@@ -1934,6 +2002,7 @@ export async function syncVerifiedTeamsToCloudAndLocal(params: {
 export async function addParsedTeamsToVerifiedRoster(params: {
   tournamentId: string;
   tournamentName: string;
+  storageUserId?: string;
   existingTeams: VerifiedDiscordTeam[];
   parsedEntries: ParsedTeamEntry[];
   source: VerifiedDiscordTeam['source'];
@@ -1987,6 +2056,7 @@ export async function addParsedTeamsToVerifiedRoster(params: {
   const saved = await syncVerifiedTeamsToCloudAndLocal({
     tournamentId: params.tournamentId,
     tournamentName: params.tournamentName,
+    storageUserId: params.storageUserId,
     teams: [...params.existingTeams, ...additions],
     groupLimit: params.groupLimit,
   });

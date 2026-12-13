@@ -78,7 +78,7 @@
           if (titleEl) titleEl.textContent = 'Discord Connected';
           if (descEl) {
             descEl.textContent =
-              'Authentication successful. You can close this window.';
+              'Authentication successful. Returning to TournyCalc...';
           }
         } else {
           payload = {
@@ -93,30 +93,44 @@
           }
         }
 
+        // Persist callback result in sessionStorage for direct redirect handoff
+        try {
+          sessionStorage.setItem(
+            'dag_discord_redirect_result_v1',
+            JSON.stringify(payload)
+          );
+        } catch (e) {
+          // Ignore storage errors
+        }
+
+        var sentToOpener = false;
         if (window.opener && !window.opener.closed) {
           try {
             window.opener.postMessage(payload, window.location.origin);
+            sentToOpener = true;
           } catch (e) {
             // Opener origin mismatch ignored
           }
+        }
+
+        if (typeof BroadcastChannel !== 'undefined') {
+          try {
+            var bc = new BroadcastChannel('dag_discord_oauth_v1');
+            bc.postMessage(payload);
+            bc.close();
+          } catch (e) {
+            // Ignore BroadcastChannel errors
+          }
+        }
+
+        if (sentToOpener) {
           window.setTimeout(function () {
             window.close();
           }, 150);
         } else {
-          // Direct navigation fallback (e.g. popup blockers or mobile redirect)
-          if (accessToken && state) {
-            try {
-              sessionStorage.setItem(
-                'dag_discord_redirect_result_v1',
-                JSON.stringify(payload)
-              );
-            } catch (e) {
-              // Ignore storage error
-            }
-          }
           window.setTimeout(function () {
-            window.location.href = './';
-          }, 700);
+            window.location.replace('./');
+          }, 350);
         }
       })();
     </script>

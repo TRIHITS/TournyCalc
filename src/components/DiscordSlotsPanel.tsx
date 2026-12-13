@@ -260,9 +260,9 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
             {totalTeamsCount > 0
               ? `${totalTeamsCount} verified team(s) · ${verifiedGroups.length} ${
                   verifiedGroups.length === 1 ? 'group' : 'groups'
-                } (${teamsPerGroupLimit}/group)`
+                } (${teamsPerGroupLimit}/group)${discordAccount ? ` · ID: ${discordAccount.discordId}` : ''}`
               : discordAccount
-                ? `Sync ID: ${discordAccount.discordId}`
+                ? `User ID: ${discordAccount.discordId}`
                 : 'Connect your bot or Quick Paste teams to auto-split into groups of 12'}
           </p>
         </div>

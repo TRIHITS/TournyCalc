@@ -49,9 +49,9 @@ interface ConnectBotModalProps {
   onClose: () => void;
   tournamentId: string;
   tournamentName: string;
+  storageUserId?: string;
   discordAccount: DiscordOrganizerAccount | null;
   onOpenAuthModal: () => void;
-  onQuickGuestLogin: (username?: string) => DiscordOrganizerAccount;
   onSyncNow?: () => void;
   onConfigSaved?: (config: DiscordPrivateBotConfig) => void;
 }
@@ -61,16 +61,16 @@ export const ConnectBotModal: React.FC<ConnectBotModalProps> = ({
   onClose,
   tournamentId,
   tournamentName,
+  storageUserId,
   discordAccount,
   onOpenAuthModal,
-  onQuickGuestLogin,
   onSyncNow,
   onConfigSaved,
 }) => {
-  const activeSyncId = discordAccount?.discordId || 'YOUR_DISCORD_ID';
+  const activeSyncId = discordAccount?.discordId || storageUserId || 'YOUR_DISCORD_ID';
   const [activeModalTab, setActiveModalTab] = useState<'universal' | 'selfhost'>('universal');
 
-  // Universal Multi-Bot Private Config state (tournaments/{tournamentId}/privateConfig/discord)
+  // Universal Multi-Bot Private Config state (users/{user.id}/tournaments/{tournamentId}/privateConfig/discord)
   const [config, setConfig] = useState<DiscordPrivateBotConfig>(() => {
     const local = loadLocalPrivateDiscordConfig(tournamentId);
     if (!local.targetChannelId) {
@@ -106,7 +106,7 @@ export const ConnectBotModal: React.FC<ConnectBotModalProps> = ({
     setIsLoadingConfig(true);
 
     const legacyChan = loadSavedBotChannelId(activeSyncId, tournamentId);
-    void loadPrivateDiscordBotConfig(tournamentId)
+    void loadPrivateDiscordBotConfig(tournamentId, storageUserId)
       .then((loaded) => {
         if (cancelled) return;
         setConfig({
@@ -125,7 +125,7 @@ export const ConnectBotModal: React.FC<ConnectBotModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, activeSyncId, tournamentId]);
+  }, [isOpen, activeSyncId, storageUserId, tournamentId]);
 
   const safeChannelId =
     config.targetChannelId.trim() || 'YOUR_REGISTRATION_CHANNEL_ID';
@@ -246,7 +246,8 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
       const saved = await savePrivateDiscordBotConfig(
         tournamentId,
         tournamentName,
-        config
+        config,
+        storageUserId
       );
       setConfig(saved);
       onConfigSaved?.(saved);
@@ -274,7 +275,8 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
       const result = await testDiscordBotConnection(
         tournamentId,
         tournamentName,
-        config
+        config,
+        storageUserId
       );
       if (!result.ok) {
         setTestAlert({
@@ -331,9 +333,13 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
   };
 
   const handleQueueParsedTeams = () => {
-    const account = discordAccount ?? onQuickGuestLogin('Test Host');
+    const targetId = discordAccount?.discordId || storageUserId;
+    if (!targetId) {
+      setTestNotice('Log in with Discord or Google first to use your organizer Sync ID.');
+      return;
+    }
     const result = addLocalDiscordRegistrationsFromText(
-      account.discordId,
+      targetId,
       tournamentId,
       testRawInput
     );
@@ -348,15 +354,20 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
   };
 
   const handleLoad24Samples = () => {
-    const account = discordAccount ?? onQuickGuestLogin('Test Host');
-    seedSampleDiscordRegistrations(account.discordId, tournamentId, 24);
+    const targetId = discordAccount?.discordId || storageUserId;
+    if (!targetId) {
+      setTestNotice('Log in with Discord or Google first to load sample registrations.');
+      return;
+    }
+    seedSampleDiscordRegistrations(targetId, tournamentId, 24);
     setTestNotice('Loaded 24 sample registrations (Group A: 1–12, Group B: 13–24).');
     onSyncNow?.();
   };
 
   const handleClearLocalQueue = () => {
-    if (!discordAccount) return;
-    clearLocalDiscordRegistrations(discordAccount.discordId, tournamentId);
+    const targetId = discordAccount?.discordId || storageUserId;
+    if (!targetId) return;
+    clearLocalDiscordRegistrations(targetId, tournamentId);
     setTestNotice('Cleared local test registration queue.');
   };
 
@@ -791,14 +802,9 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
                       <span className="truncate">
                         {discordAccount.globalName || discordAccount.username}
                       </span>
-                      {discordAccount.isGuest && (
-                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                          GUEST
-                        </span>
-                      )}
                     </div>
                     <div className="text-[10px] text-slate-400 font-mono truncate">
-                      Sync ID: {discordAccount.discordId}
+                      User ID: {discordAccount.discordId}
                     </div>
                   </div>
                 </div>
@@ -807,7 +813,7 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
             ) : (
               <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2">
                 <p className="text-[11px] text-amber-100">
-                  Sign in with Discord (or Guest Test Mode) to generate your personal Sync ID for self-hosted bot sync.
+                  Log in with Discord to generate your personal Discord User ID for self-hosted bot sync.
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -817,14 +823,6 @@ client.login(process.env.DISCORD_BOT_TOKEN);`;
                   >
                     <LogIn className="h-3.5 w-3.5" />
                     <span>Login with Discord</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onQuickGuestLogin('Guest Organizer')}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-500/40 bg-[#0B0E14] px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/15"
-                  >
-                    <FlaskConical className="h-3.5 w-3.5" />
-                    <span>Guest ID</span>
                   </button>
                 </div>
               </div>
