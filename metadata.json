@@ -1,0 +1,6 @@
+{
+  "name": "DropZone TableCalc",
+  "description": "Free Fire tournament manager and live points table calculator with FFWS scoring rules, match entry grid, and broadcast PNG table generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

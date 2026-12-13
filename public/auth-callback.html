@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Discord OAuth Callback · TournyCalc</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b0e14;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        max-width: 360px;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #121722;
+        padding: 20px;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+      .desc {
+        font-size: 13px;
+        color: #94a3b8;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div id="status-title" class="title">Connecting Discord...</div>
+      <div id="status-desc" class="desc">
+        Returning your Discord organizer profile to TournyCalc.
+      </div>
+    </div>
+    <script>
+      (function () {
+        var titleEl = document.getElementById('status-title');
+        var descEl = document.getElementById('status-desc');
+        var hashRaw = window.location.hash ? window.location.hash.slice(1) : '';
+        var searchRaw = window.location.search ? window.location.search.slice(1) : '';
+        var hashParams = new URLSearchParams(hashRaw);
+        var searchParams = new URLSearchParams(searchRaw);
+
+        var error =
+          hashParams.get('error_description') ||
+          hashParams.get('error') ||
+          searchParams.get('error_description') ||
+          searchParams.get('error');
+        var accessToken = hashParams.get('access_token');
+        var state = hashParams.get('state') || searchParams.get('state') || '';
+
+        var payload;
+        if (error) {
+          payload = {
+            type: 'DISCORD_OAUTH_ERROR',
+            error: error,
+            state: state,
+          };
+          if (titleEl) titleEl.textContent = 'Discord Login Cancelled';
+          if (descEl) descEl.textContent = error;
+        } else if (accessToken) {
+          payload = {
+            type: 'DISCORD_OAUTH_SUCCESS',
+            accessToken: accessToken,
+            state: state,
+          };
+          if (titleEl) titleEl.textContent = 'Discord Connected';
+          if (descEl) {
+            descEl.textContent =
+              'Authentication successful. You can close this window.';
+          }
+        } else {
+          payload = {
+            type: 'DISCORD_OAUTH_ERROR',
+            error: 'No Discord access token received.',
+            state: state,
+          };
+          if (titleEl) titleEl.textContent = 'Connection Incomplete';
+          if (descEl) {
+            descEl.textContent =
+              'No Discord access token was found in the callback URL.';
+          }
+        }
+
+        if (window.opener && !window.opener.closed) {
+          try {
+            window.opener.postMessage(payload, window.location.origin);
+          } catch (e) {
+            // Opener origin mismatch ignored
+          }
+          window.setTimeout(function () {
+            window.close();
+          }, 150);
+        } else {
+          // Direct navigation fallback (e.g. popup blockers or mobile redirect)
+          if (accessToken && state) {
+            try {
+              sessionStorage.setItem(
+                'dag_discord_redirect_result_v1',
+                JSON.stringify(payload)
+              );
+            } catch (e) {
+              // Ignore storage error
+            }
+          }
+          window.setTimeout(function () {
+            window.location.href = './';
+          }, 700);
+        }
+      })();
+    </script>
+  </body>
+</html>

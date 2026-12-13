@@ -1,0 +1,843 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated tournament organizer profile synced via Google Sign-In or Phone OTP.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Organizer display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified account email (empty string for phone-only accounts).",
+          "maxLength": 200
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Verified E.164 phone number for Phone OTP accounts.",
+          "maxLength": 32
+        },
+        "authProvider": {
+          "type": "string",
+          "description": "Authentication provider used (google or phone).",
+          "maxLength": 24
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Free Fire tournament workspace containing format, groups, squads with slot logos, matches, 4v4 bracket, scoring rules, poster configuration, and display overrides.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique tournament identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the organizer who owns this tournament.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "description": "Linked liveShares document ID for shareable co-admin, registration, and live viewer URLs.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "operatorKey": {
+          "type": "string",
+          "description": "Owner-private shareable Co-Admin key (never stored on public liveShares doc).",
+          "maxLength": 80
+        },
+        "operatorKeyEpoch": {
+          "type": "integer",
+          "description": "Monotonic operator key revocation generation counter."
+        },
+        "name": {
+          "type": "string",
+          "description": "Tournament title.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "stage": {
+          "type": "string",
+          "description": "Stage or day label (e.g., Grand Finals, Week 1 Day 1).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "format": {
+          "type": "string",
+          "description": "Tournament structure mode.",
+          "enum": ["br_squads", "multi_group", "clash_squad", "solo_duo"]
+        },
+        "activeGroupId": {
+          "type": "string",
+          "description": "Currently selected stage or group identifier.",
+          "maxLength": 64
+        },
+        "groups": {
+          "type": "array",
+          "description": "Multi-group qualifier and finals stage definitions (max 16 groups)."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Registered squads/players with slot numbers, logos, tags, and 4-player rosters (max 64 teams)."
+        },
+        "matches": {
+          "type": "array",
+          "description": "Battle Royale match records with placement, kills, and per-player kill attribution (max 40 matches)."
+        },
+        "bracket": {
+          "type": "array",
+          "description": "Clash Squad 4v4 bracket matchups with scores and MVP tags (max 32 matchups)."
+        },
+        "rules": {
+          "type": "object",
+          "description": "Placement matrix, kill points, Booyah bonus, and qualification cutoff settings."
+        },
+        "poster": {
+          "type": "object",
+          "description": "Poster headline, subtitle, organizer handle, organizer logo, theme/backdrop/layout IDs, color overrides, customStudio canvas blocks/aspect ratio/fonts/effects, and visibility flags."
+        },
+        "posterOverrides": {
+          "type": "object",
+          "description": "Non-destructive per-team display overrides edited directly on the poster table."
+        },
+        "registrationOpen": {
+          "type": "boolean",
+          "description": "Whether the public team self-registration link accepts new squad submissions."
+        },
+        "maxSlots": {
+          "type": "integer",
+          "description": "Maximum allowed squad/player slots (2..64)."
+        },
+        "claimedSlots": {
+          "type": "array",
+          "description": "Bounded list (max 64) of integer slot numbers already claimed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when tournament was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when tournament was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "stage",
+        "format",
+        "activeGroupId",
+        "groups",
+        "teams",
+        "matches",
+        "bracket",
+        "rules",
+        "poster",
+        "posterOverrides",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveShare": {
+      "title": "LiveShare",
+      "description": "PII-free live public standings, co-admin workspace, & registration snapshot linked to an organizer tournament.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "description": "Deterministic share document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the organizer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tournamentId": {
+          "type": "string",
+          "description": "Source tournament ID owned by ownerId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isLive": {
+          "type": "boolean",
+          "description": "Whether public live viewing is enabled."
+        },
+        "registrationOpen": {
+          "type": "boolean",
+          "description": "Whether public squad self-registration is open."
+        },
+        "maxSlots": {
+          "type": "integer",
+          "description": "Configured maximum slot capacity (2..64)."
+        },
+        "claimedSlots": {
+          "type": "array",
+          "description": "Bounded list (max 64) of integer slot numbers already claimed."
+        },
+        "operatorKeyEpoch": {
+          "type": "integer",
+          "description": "Monotonic epoch checked against active operatorGrants to invalidate revoked Co-Admin keys instantly."
+        },
+        "lastOperatorProofId": {
+          "type": "string",
+          "description": "Nonce ID referencing an atomic write-only operatorProofs doc.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "format": {
+          "type": "string",
+          "enum": ["br_squads", "multi_group", "clash_squad", "solo_duo"]
+        },
+        "activeGroupId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "groups": { "type": "array" },
+        "teams": { "type": "array" },
+        "matches": { "type": "array" },
+        "bracket": { "type": "array" },
+        "rules": { "type": "object" },
+        "poster": { "type": "object" },
+        "posterOverrides": { "type": "object" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareId",
+        "ownerId",
+        "tournamentId",
+        "isLive",
+        "name",
+        "stage",
+        "format",
+        "activeGroupId",
+        "groups",
+        "teams",
+        "matches",
+        "bracket",
+        "rules",
+        "poster",
+        "posterOverrides",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OperatorGrant": {
+      "title": "OperatorGrant",
+      "description": "Revocable Co-Admin key capability record keyed by the operatorKey itself (list restricted to owner).",
+      "type": "object",
+      "properties": {
+        "grantKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "epoch": {
+          "type": "integer",
+          "description": "Must match liveShares/{shareId}.operatorKeyEpoch."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["grantKey", "shareId", "ownerId", "epoch", "active", "createdAt", "updatedAt"]
+    },
+    "OperatorProof": {
+      "title": "OperatorProof",
+      "description": "Write-only atomic proof doc written in batch with liveShares updates by Co-Admins.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "operatorKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "usedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shareId", "operatorKey", "usedAt"]
+    },
+    "SquadRegistration": {
+      "title": "SquadRegistration",
+      "description": "PII-free self-registered squad entry submitted through a public registration link.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedSlot": {
+          "type": "integer",
+          "description": "Atomically assigned slot number (1..64)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "players": {
+          "type": "array",
+          "description": "Up to 5 IGNs (4 main + 1 substitute)."
+        },
+        "deviceKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "shareId",
+        "assignedSlot",
+        "name",
+        "tag",
+        "players",
+        "deviceKey",
+        "createdAt"
+      ]
+    },
+    "RegistrationContact": {
+      "title": "RegistrationContact",
+      "description": "Private IGL Discord/contact info readable exclusively by the tournament organizer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "igl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "shareId", "igl", "createdAt"]
+    },
+    "DiscordRegistration": {
+      "title": "DiscordRegistration",
+      "description": "Live squad registration pushed from Discord into top-level registrations collection ordered by timestamp ascending.",
+      "type": "object",
+      "properties": {
+        "teamName": {
+          "type": "string",
+          "description": "Registered squad/team name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional alternative team name field.",
+          "maxLength": 100
+        },
+        "tag": {
+          "type": "string",
+          "description": "Optional short squad tag.",
+          "maxLength": 10
+        },
+        "igl": {
+          "type": "string",
+          "description": "Optional IGL or Discord username.",
+          "maxLength": 100
+        },
+        "players": {
+          "type": "array",
+          "description": "Optional roster of player IGNs."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Registration timestamp used for ascending slot ordering."
+        }
+      },
+      "required": ["timestamp"]
+    },
+    "DiscordLink": {
+      "title": "DiscordLink",
+      "description": "Verified link binding an organizer's Discord Sync ID to their Firebase Auth UID for scoped Discord bot registration reads.",
+      "type": "object",
+      "properties": {
+        "discordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "isGuest": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["discordId", "ownerUid", "username", "createdAt", "updatedAt"]
+    },
+    "OrganizerBotRegistration": {
+      "title": "OrganizerBotRegistration",
+      "description": "Multi-organizer Discord bot registration pushed under users/{discordId}/tournaments/{tournamentId}/registrations ordered by timestamp ascending.",
+      "type": "object",
+      "properties": {
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rawMessage": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "igl": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "discordUserId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "discordUsername": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "channelId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "players": {
+          "type": "array",
+          "description": "Optional roster of player IGNs."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Registration timestamp used for ascending 12-team sub-group slot ordering."
+        }
+      },
+      "required": ["timestamp"]
+    },
+    "TournamentRegistry": {
+      "title": "TournamentRegistry",
+      "description": "Owner-bound top-level tournament gate document backing private bot config and verified Discord team subcollections.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "DiscordPrivateConfig": {
+      "title": "DiscordPrivateConfig",
+      "description": "Private organizer-only Discord multi-bot configuration stored at tournaments/{tournamentId}/privateConfig/discord.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["discord"]
+        },
+        "tournamentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "syncSourceMode": {
+          "type": "string",
+          "enum": ["registrations", "confirmed"]
+        },
+        "botToken": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "targetChannelId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "autoCreateConfirmedChannel": {
+          "type": "boolean"
+        },
+        "confirmedChannelId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "requiredMentions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "teamsPerGroupLimit": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 24
+        },
+        "autoConfirmInDiscord": {
+          "type": "boolean"
+        },
+        "lastVerifiedBotName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "lastVerifiedChannelName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tournamentId",
+        "ownerId",
+        "syncSourceMode",
+        "botToken",
+        "targetChannelId",
+        "autoCreateConfirmedChannel",
+        "requiredMentions",
+        "teamsPerGroupLimit",
+        "autoConfirmInDiscord",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerifiedDiscordTeam": {
+      "title": "VerifiedDiscordTeam",
+      "description": "Confirmed team entry stored at tournaments/{tournamentId}/teams/{teamId} and split into 12-team sub-groups.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tournamentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "players": {
+          "type": "array",
+          "description": "Up to 6 @player tags for the squad."
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["discord_bot", "quick_paste", "manual"]
+        },
+        "subGroupIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "subGroupLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tournamentId",
+        "ownerId",
+        "slotNumber",
+        "teamName",
+        "players",
+        "verified",
+        "source",
+        "subGroupIndex",
+        "subGroupLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Organizer profile document owned exclusively by {userId}."
+    },
+    "/users/{userId}/tournaments/{tournamentId}": {
+      "schema": {
+        "$ref": "#/entities/Tournament"
+      },
+      "description": "Tournaments belonging to organizer {userId}, protected by Master Gate relational check."
+    },
+    "/users/{userId}/tournaments/{tournamentId}/registrations/{registrationId}": {
+      "schema": {
+        "$ref": "#/entities/OrganizerBotRegistration"
+      },
+      "description": "Multi-organizer Discord bot registrations scoped under {discordId} / {tournamentId} ordered by timestamp ascending."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": {
+        "$ref": "#/entities/TournamentRegistry"
+      },
+      "description": "Owner-bound tournament registry doc enforcing Master Gate ownership on privateConfig and verified teams."
+    },
+    "/tournaments/{tournamentId}/privateConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/DiscordPrivateConfig"
+      },
+      "description": "Private organizer-only Discord multi-bot settings including botToken and channel configuration."
+    },
+    "/tournaments/{tournamentId}/teams/{teamId}": {
+      "schema": {
+        "$ref": "#/entities/VerifiedDiscordTeam"
+      },
+      "description": "Confirmed Discord/Quick-Paste teams synced in real time and grouped into 12-team sub-groups."
+    },
+    "/discordLinks/{discordId}": {
+      "schema": {
+        "$ref": "#/entities/DiscordLink"
+      },
+      "description": "Maps a Discord Sync ID to the verified Firebase Auth ownerUid so organizers can read their own bot registrations."
+    },
+    "/liveShares/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/LiveShare"
+      },
+      "description": "PII-free live tournament scoreboard snapshot readable publicly by direct shareId when isLive or registrationOpen is true, writable by ownerId, updatable by valid Co-Admin batch proof (non-rule/non-owner fields), or atomic claimedSlots increment during open registration."
+    },
+    "/liveShares/{shareId}/operatorGrants/{grantKey}": {
+      "schema": {
+        "$ref": "#/entities/OperatorGrant"
+      },
+      "description": "Revocable Co-Admin key capability records managed solely by the tournament owner."
+    },
+    "/liveShares/{shareId}/operatorProofs/{proofId}": {
+      "schema": {
+        "$ref": "#/entities/OperatorProof"
+      },
+      "description": "Write-only atomic proof records verified via getAfter during Co-Admin batch writes."
+    },
+    "/liveShares/{shareId}/registrations/{registrationId}": {
+      "schema": {
+        "$ref": "#/entities/SquadRegistration"
+      },
+      "description": "Public self-registered squad entries queued for the organizer's tournament."
+    },
+    "/liveShares/{shareId}/contacts/{registrationId}": {
+      "schema": {
+        "$ref": "#/entities/RegistrationContact"
+      },
+      "description": "Private IGL Discord/contact info readable and deletable strictly by the organizer."
+    },
+    "/registrations/{registrationId}": {
+      "schema": {
+        "$ref": "#/entities/DiscordRegistration"
+      },
+      "description": "Legacy top-level Discord bot registrations ordered by timestamp ascending and grouped into batches of 12 (Group A, B, C...)."
+    }
+  }
+}

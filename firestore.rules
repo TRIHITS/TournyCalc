@@ -1,0 +1,959 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && (
+          request.auth.token.email_verified == true
+          || (
+            request.auth.token.firebase.sign_in_provider == 'phone'
+            && request.auth.token.phone_number is string
+          )
+        );
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+    }
+
+    function hasValidUserParent(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phoneNumber', 'photoURL', 'authProvider', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() <= 200
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('authProvider' in data) || (data.authProvider is string && data.authProvider.size() <= 24))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFormat(fmt) {
+      return fmt in ['br_squads', 'multi_group', 'clash_squad', 'solo_duo'];
+    }
+
+    function isValidRulesMap(rules) {
+      return rules is map
+        && rules.keys().hasAll([
+          'presetId', 'killPoints', 'booyahBonus', 'placementPoints', 'qualificationCutoff'
+        ])
+        && rules.keys().hasOnly([
+          'presetId', 'killPoints', 'booyahBonus', 'placementPoints', 'qualificationCutoff'
+        ])
+        && rules.presetId is string
+        && rules.presetId.size() <= 32
+        && rules.killPoints is number
+        && rules.killPoints >= 0
+        && rules.killPoints <= 50
+        && rules.booyahBonus is number
+        && rules.booyahBonus >= 0
+        && rules.booyahBonus <= 50
+        && rules.qualificationCutoff is number
+        && rules.qualificationCutoff >= 0
+        && rules.qualificationCutoff <= 64
+        && rules.placementPoints is map;
+    }
+
+    function isValidPosterColorsMap(colors) {
+      return colors is map
+        && colors.keys().hasOnly([
+          'presetId', 'primaryAccent', 'secondaryGlow', 'cardSurfaceTint', 'cardOpacity'
+        ])
+        && (!('presetId' in colors) || (colors.presetId is string && colors.presetId.size() <= 24))
+        && (!('primaryAccent' in colors) || (colors.primaryAccent is string && colors.primaryAccent.size() <= 32))
+        && (!('secondaryGlow' in colors) || (colors.secondaryGlow is string && colors.secondaryGlow.size() <= 32))
+        && (!('cardSurfaceTint' in colors) || (colors.cardSurfaceTint is string && colors.cardSurfaceTint.size() <= 32))
+        && (!('cardOpacity' in colors) || (colors.cardOpacity is number && colors.cardOpacity >= 0 && colors.cardOpacity <= 100));
+    }
+
+    function isValidCustomStudioMap(studio) {
+      return studio is map
+        && studio.keys().hasAll([
+          'aspectRatio', 'blocks', 'backdropBrightness', 'backdropVignette'
+        ])
+        && studio.keys().hasOnly([
+          'coordVersion', 'aspectRatio', 'blocks', 'backdropBrightness',
+          'backdropVignette', 'backdropLocked', 'backdropFilters'
+        ])
+        && (!('coordVersion' in studio) || studio.coordVersion in [1, 2])
+        && studio.aspectRatio in ['1:1', '9:16', '16:9']
+        && studio.backdropBrightness is number
+        && studio.backdropBrightness >= 0
+        && studio.backdropBrightness <= 200
+        && studio.backdropVignette is number
+        && studio.backdropVignette >= 0
+        && studio.backdropVignette <= 100
+        && (!('backdropLocked' in studio) || studio.backdropLocked is bool)
+        && (!('backdropFilters' in studio) || studio.backdropFilters is map)
+        && studio.blocks is list
+        && studio.blocks.size() <= 40
+        && (studio.blocks.size() == 0 || studio.blocks[0] is map);
+    }
+
+    function isValidPosterMap(poster) {
+      return poster is map
+        && poster.keys().hasAll([
+          'title', 'subtitle', 'organizer', 'theme', 'customBgScrim',
+          'showBooyah', 'showBreakdown', 'showMatches', 'showCutoffLine', 'showLogos'
+        ])
+        && poster.keys().hasOnly([
+          'title', 'subtitle', 'organizer', 'theme', 'customBgDataUrl',
+          'customBgScrim', 'posterLogoDataUrl', 'showBooyah', 'showBreakdown',
+          'showMatches', 'showCutoffLine', 'showLogos', 'posterMode',
+          'backdropId', 'layoutId', 'autoMatchDesign', 'autoContrastDarkText',
+          'customColors', 'characterCutoutDataUrl', 'customGlbUrl', 'customStudio'
+        ])
+        && poster.title is string && poster.title.size() <= 120
+        && poster.subtitle is string && poster.subtitle.size() <= 140
+        && poster.organizer is string && poster.organizer.size() <= 80
+        && poster.theme is string && poster.theme.size() <= 40
+        && (!('customBgDataUrl' in poster) || (poster.customBgDataUrl is string && poster.customBgDataUrl.size() <= 600000))
+        && poster.customBgScrim is number && poster.customBgScrim >= 0 && poster.customBgScrim <= 100
+        && (!('posterLogoDataUrl' in poster) || (poster.posterLogoDataUrl is string && poster.posterLogoDataUrl.size() <= 250000))
+        && poster.showBooyah is bool
+        && poster.showBreakdown is bool
+        && poster.showMatches is bool
+        && poster.showCutoffLine is bool
+        && poster.showLogos is bool
+        && (!('posterMode' in poster) || poster.posterMode in ['standings', 'slots', 'mvp', 'champions'])
+        && (!('backdropId' in poster) || (poster.backdropId is string && poster.backdropId.size() <= 80))
+        && (!('layoutId' in poster) || (poster.layoutId is string && poster.layoutId.size() <= 80))
+        && (!('autoMatchDesign' in poster) || poster.autoMatchDesign is bool)
+        && (!('autoContrastDarkText' in poster) || poster.autoContrastDarkText is bool)
+        && (!('customColors' in poster) || isValidPosterColorsMap(poster.customColors))
+        && (!('characterCutoutDataUrl' in poster) || (poster.characterCutoutDataUrl is string && poster.characterCutoutDataUrl.size() <= 300000))
+        && (!('customGlbUrl' in poster) || (poster.customGlbUrl is string && poster.customGlbUrl.size() <= 2000))
+        && (!('customStudio' in poster) || isValidCustomStudioMap(poster.customStudio));
+    }
+
+    function isValidClaimedSlotsList(list) {
+      return list is list
+        && list.size() <= 64
+        && (list.size() == 0 || list[0] is int);
+    }
+
+    function isValidTournament(data, userId, tournamentId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'stage', 'format', 'activeGroupId',
+          'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
+          'posterOverrides', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'shareId', 'operatorKey', 'operatorKeyEpoch',
+          'name', 'stage', 'format', 'activeGroupId',
+          'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
+          'posterOverrides', 'registrationOpen', 'maxSlots', 'claimedSlots',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('shareId' in data) || isValidId(data.shareId))
+        && (!('operatorKey' in data) || (data.operatorKey is string && data.operatorKey.size() <= 80))
+        && (!('operatorKeyEpoch' in data) || (data.operatorKeyEpoch is int && data.operatorKeyEpoch >= 1 && data.operatorKeyEpoch <= 1000000))
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.stage is string
+        && data.stage.size() >= 1
+        && data.stage.size() <= 80
+        && isValidFormat(data.format)
+        && data.activeGroupId is string
+        && data.activeGroupId.size() <= 64
+        && data.groups is list
+        && data.groups.size() <= 16
+        && (data.groups.size() == 0 || data.groups[0] is map)
+        && data.teams is list
+        && data.teams.size() <= 64
+        && (data.teams.size() == 0 || data.teams[0] is map)
+        && data.matches is list
+        && data.matches.size() <= 40
+        && (data.matches.size() == 0 || data.matches[0] is map)
+        && data.bracket is list
+        && data.bracket.size() <= 32
+        && (data.bracket.size() == 0 || data.bracket[0] is map)
+        && isValidRulesMap(data.rules)
+        && isValidPosterMap(data.poster)
+        && data.posterOverrides is map
+        && (!('registrationOpen' in data) || data.registrationOpen is bool)
+        && (!('maxSlots' in data) || (data.maxSlots is int && data.maxSlots >= 2 && data.maxSlots <= 64))
+        && (!('claimedSlots' in data) || isValidClaimedSlotsList(data.claimedSlots))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isMetaUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'name', 'stage', 'format', 'activeGroupId', 'updatedAt'
+      ]);
+    }
+
+    function isRosterUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'teams', 'groups', 'matches', 'registrationOpen', 'maxSlots', 'claimedSlots', 'updatedAt'
+      ]);
+    }
+
+    function isScoringUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'matches', 'bracket', 'groups', 'teams', 'rules', 'updatedAt'
+      ]);
+    }
+
+    function isPosterUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'poster', 'posterOverrides', 'updatedAt'
+      ]);
+    }
+
+    function isFullWorkspaceSyncAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'shareId', 'operatorKey', 'operatorKeyEpoch',
+        'name', 'stage', 'format', 'activeGroupId',
+        'groups', 'teams', 'matches', 'bracket',
+        'rules', 'poster', 'posterOverrides',
+        'registrationOpen', 'maxSlots', 'claimedSlots', 'updatedAt'
+      ]);
+    }
+
+    function isValidDiscordLink(data, discordId) {
+      return data.keys().hasAll([
+          'discordId', 'ownerUid', 'username', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'discordId', 'ownerUid', 'username', 'isGuest', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.discordId)
+        && data.discordId == discordId
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.username is string
+        && data.username.size() >= 1
+        && data.username.size() <= 100
+        && (!('isGuest' in data) || data.isGuest is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isDiscordSyncOwner(discordId) {
+      return isSignedIn()
+        && isValidId(discordId)
+        && exists(/databases/$(database)/documents/discordLinks/$(discordId))
+        && get(/databases/$(database)/documents/discordLinks/$(discordId)).data.ownerUid == request.auth.uid;
+    }
+
+    // Verified Discord Sync ID -> Firebase Auth owner mapping
+    match /discordLinks/{discordId} {
+      allow get: if isSignedIn()
+        && isValidId(discordId)
+        && (resource == null || resource.data.ownerUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(discordId)
+        && hasValidUserParent(request.auth.uid)
+        && isValidDiscordLink(incoming(), discordId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(discordId)
+        && hasValidUserParent(request.auth.uid)
+        && isValidDiscordLink(incoming(), discordId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().discordId == existing().discordId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'isGuest', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isValidId(discordId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // Organizer Profile (PII isolated strictly to verified owner; list disabled)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'phoneNumber', 'photoURL', 'authProvider', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+
+      // Tournaments subcollection protected by Master Gate
+      match /tournaments/{tournamentId} {
+        allow get: if isOwner(userId)
+          && isValidId(tournamentId);
+
+        allow list: if isSignedIn()
+          && request.auth.uid == userId
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(tournamentId)
+          && isValidTournament(incoming(), userId, tournamentId)
+          && hasValidUserParent(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(tournamentId)
+          && isValidTournament(incoming(), userId, tournamentId)
+          && hasValidUserParent(userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isMetaUpdateAction()
+            || isRosterUpdateAction()
+            || isScoringUpdateAction()
+            || isPosterUpdateAction()
+            || isFullWorkspaceSyncAction()
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(tournamentId)
+          && hasValidUserParent(userId);
+
+        // Multi-organizer Discord bot registrations (populated by organizer bot via Admin SDK)
+        match /registrations/{registrationId} {
+          allow get: if (isOwner(userId) || isDiscordSyncOwner(userId))
+            && isValidId(tournamentId)
+            && isValidId(registrationId);
+
+          allow list: if (isOwner(userId) || isDiscordSyncOwner(userId))
+            && isValidId(tournamentId);
+
+          allow create, update, delete: if false;
+        }
+      }
+    }
+
+    function isValidLiveShare(data, shareId) {
+      return data.keys().hasAll([
+          'shareId', 'ownerId', 'tournamentId', 'isLive',
+          'name', 'stage', 'format', 'activeGroupId',
+          'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
+          'posterOverrides', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareId', 'ownerId', 'tournamentId', 'isLive',
+          'registrationOpen', 'maxSlots', 'claimedSlots',
+          'operatorKeyEpoch', 'lastOperatorProofId',
+          'name', 'stage', 'format', 'activeGroupId',
+          'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
+          'posterOverrides', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && isValidId(data.ownerId)
+        && isValidId(data.tournamentId)
+        && data.isLive is bool
+        && (!('registrationOpen' in data) || data.registrationOpen is bool)
+        && (!('maxSlots' in data) || (data.maxSlots is int && data.maxSlots >= 2 && data.maxSlots <= 64))
+        && (!('claimedSlots' in data) || isValidClaimedSlotsList(data.claimedSlots))
+        && (!('operatorKeyEpoch' in data) || (data.operatorKeyEpoch is int && data.operatorKeyEpoch >= 1 && data.operatorKeyEpoch <= 1000000))
+        && (!('lastOperatorProofId' in data) || isValidId(data.lastOperatorProofId))
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.stage is string
+        && data.stage.size() >= 1
+        && data.stage.size() <= 80
+        && isValidFormat(data.format)
+        && data.activeGroupId is string
+        && data.activeGroupId.size() <= 64
+        && data.groups is list
+        && data.groups.size() <= 16
+        && (data.groups.size() == 0 || data.groups[0] is map)
+        && data.teams is list
+        && data.teams.size() <= 64
+        && (data.teams.size() == 0 || data.teams[0] is map)
+        && data.matches is list
+        && data.matches.size() <= 40
+        && (data.matches.size() == 0 || data.matches[0] is map)
+        && data.bracket is list
+        && data.bracket.size() <= 32
+        && (data.bracket.size() == 0 || data.bracket[0] is map)
+        && isValidRulesMap(data.rules)
+        && isValidPosterMap(data.poster)
+        && data.posterOverrides is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOperatorGrant(data, shareId, grantKey) {
+      return data.keys().hasAll([
+          'grantKey', 'shareId', 'ownerId', 'epoch', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'grantKey', 'shareId', 'ownerId', 'epoch', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.grantKey)
+        && data.grantKey == grantKey
+        && grantKey.size() >= 8
+        && grantKey.size() <= 80
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.epoch is int
+        && data.epoch >= 1
+        && data.epoch <= 1000000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOperatorProof(data, shareId) {
+      return data.keys().hasAll(['shareId', 'operatorKey', 'usedAt'])
+        && data.keys().hasOnly(['shareId', 'operatorKey', 'usedAt'])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && isValidId(data.operatorKey)
+        && data.operatorKey.size() >= 8
+        && data.operatorKey.size() <= 80
+        && data.usedAt == request.time;
+    }
+
+    function hasValidOperatorGrantMatch(shareId, proofKey, expectedEpoch) {
+      return exists(/databases/$(database)/documents/liveShares/$(shareId)/operatorGrants/$(proofKey))
+        && get(/databases/$(database)/documents/liveShares/$(shareId)/operatorGrants/$(proofKey)).data.active == true
+        && get(/databases/$(database)/documents/liveShares/$(shareId)/operatorGrants/$(proofKey)).data.shareId == shareId
+        && get(/databases/$(database)/documents/liveShares/$(shareId)/operatorGrants/$(proofKey)).data.epoch == expectedEpoch;
+    }
+
+    function isValidCoAdminUpdate(shareId) {
+      return 'operatorKeyEpoch' in existing()
+        && existing().operatorKeyEpoch is int
+        && 'lastOperatorProofId' in incoming()
+        && isValidId(incoming().lastOperatorProofId)
+        && incoming().rules == existing().rules
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeGroupId', 'groups', 'teams', 'matches', 'bracket',
+          'poster', 'posterOverrides', 'claimedSlots',
+          'lastOperatorProofId', 'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId))
+        && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.usedAt == request.time
+        && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.shareId == shareId
+        && isValidId(getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.operatorKey)
+        && hasValidOperatorGrantMatch(
+          shareId,
+          getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.operatorKey,
+          existing().operatorKeyEpoch
+        );
+    }
+
+    function isValidGuestSlotClaimUpdate() {
+      return ('registrationOpen' in existing() && existing().registrationOpen == true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['claimedSlots', 'updatedAt'])
+        && isValidClaimedSlotsList(incoming().claimedSlots)
+        && incoming().claimedSlots.size() <= (('maxSlots' in existing() && existing().maxSlots is int) ? existing().maxSlots : 64)
+        && (
+          (!('claimedSlots' in existing()) && incoming().claimedSlots.size() == 1)
+          || (
+            'claimedSlots' in existing()
+            && existing().claimedSlots is list
+            && incoming().claimedSlots.size() == existing().claimedSlots.size() + 1
+            && incoming().claimedSlots.hasAll(existing().claimedSlots)
+          )
+        );
+    }
+
+    function isValidSquadRegistration(data, shareId, registrationId) {
+      return data.keys().hasAll([
+          'id', 'shareId', 'assignedSlot', 'name', 'tag', 'players', 'deviceKey', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shareId', 'assignedSlot', 'name', 'tag', 'logoDataUrl', 'players', 'deviceKey', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == registrationId
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && data.assignedSlot is int
+        && data.assignedSlot >= 1
+        && data.assignedSlot <= 64
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.tag is string
+        && data.tag.size() >= 1
+        && data.tag.size() <= 10
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 120000))
+        && data.players is list
+        && data.players.size() >= 1
+        && data.players.size() <= 6
+        && data.players[0] is string
+        && data.deviceKey is string
+        && data.deviceKey.size() >= 6
+        && data.deviceKey.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRegistrationContact(data, shareId, registrationId) {
+      return data.keys().hasAll(['id', 'shareId', 'igl', 'createdAt'])
+        && data.keys().hasOnly(['id', 'shareId', 'igl', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == registrationId
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && data.igl is string
+        && data.igl.size() >= 1
+        && data.igl.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    // PII-free Live Shared Tournament Scoreboards, Co-Admin Workspace & Registration State
+    match /liveShares/{shareId} {
+      allow get: if isValidId(shareId)
+        && (
+          resource == null
+          || resource.data.isLive == true
+          || ('registrationOpen' in resource.data && resource.data.registrationOpen == true)
+          || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        );
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(shareId)
+        && isValidLiveShare(incoming(), shareId)
+        && incoming().ownerId == request.auth.uid
+        && hasValidUserParent(request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(shareId)
+        && isValidLiveShare(incoming(), shareId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().shareId == existing().shareId
+        && incoming().tournamentId == existing().tournamentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSignedIn()
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'isLive', 'registrationOpen', 'maxSlots', 'claimedSlots', 'operatorKeyEpoch',
+              'name', 'stage', 'format', 'activeGroupId',
+              'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
+              'posterOverrides', 'updatedAt'
+            ])
+          )
+          || isValidCoAdminUpdate(shareId)
+          || isValidGuestSlotClaimUpdate()
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(shareId)
+        && existing().ownerId == request.auth.uid;
+
+      // Revocable Co-Admin key grants (owner-listable only; keyed by unguessable grantKey)
+      match /operatorGrants/{grantKey} {
+        allow get: if isValidId(shareId)
+          && isValidId(grantKey);
+
+        allow list: if isSignedIn()
+          && resource.data.shareId == shareId
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(grantKey)
+          && isValidOperatorGrant(incoming(), shareId, grantKey)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(grantKey)
+          && isValidOperatorGrant(incoming(), shareId, grantKey)
+          && existing().ownerId == request.auth.uid
+          && incoming().grantKey == existing().grantKey
+          && incoming().shareId == existing().shareId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'active', 'epoch', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(grantKey)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Write-only Co-Admin proof records verified atomically via getAfter
+      match /operatorProofs/{proofId} {
+        allow read: if false;
+
+        allow create: if isValidId(shareId)
+          && isValidId(proofId)
+          && isValidOperatorProof(incoming(), shareId);
+
+        allow update, delete: if false;
+      }
+
+      // Public self-registered squad entries (PII-free)
+      match /registrations/{registrationId} {
+        allow get: if isValidId(shareId)
+          && isValidId(registrationId)
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && (
+            get(/databases/$(database)/documents/liveShares/$(shareId)).data.isLive == true
+            || get(/databases/$(database)/documents/liveShares/$(shareId)).data.registrationOpen == true
+            || (isSignedIn() && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid)
+          );
+
+        allow list: if resource.data.shareId == shareId
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && (
+            get(/databases/$(database)/documents/liveShares/$(shareId)).data.isLive == true
+            || get(/databases/$(database)/documents/liveShares/$(shareId)).data.registrationOpen == true
+            || (isSignedIn() && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid)
+          );
+
+        allow create: if isValidId(shareId)
+          && isValidId(registrationId)
+          && isValidSquadRegistration(incoming(), shareId, registrationId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.registrationOpen == true
+          && incoming().assignedSlot <= (
+            ('maxSlots' in get(/databases/$(database)/documents/liveShares/$(shareId)).data
+              && get(/databases/$(database)/documents/liveShares/$(shareId)).data.maxSlots is int)
+              ? get(/databases/$(database)/documents/liveShares/$(shareId)).data.maxSlots
+              : 64
+          )
+          && !(
+            'claimedSlots' in get(/databases/$(database)/documents/liveShares/$(shareId)).data
+            && get(/databases/$(database)/documents/liveShares/$(shareId)).data.claimedSlots is list
+            && incoming().assignedSlot in get(/databases/$(database)/documents/liveShares/$(shareId)).data.claimedSlots
+          )
+          && incoming().assignedSlot in getAfter(/databases/$(database)/documents/liveShares/$(shareId)).data.claimedSlots;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(registrationId)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+      }
+
+      // Private IGL contact info readable/deletable strictly by the organizer
+      match /contacts/{registrationId} {
+        allow get: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(registrationId)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && resource.data.shareId == shareId
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(shareId)
+          && isValidId(registrationId)
+          && isValidRegistrationContact(incoming(), shareId, registrationId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/liveShares/$(shareId)/registrations/$(registrationId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(shareId)
+          && isValidId(registrationId)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Top-level Discord live registrations queue (read-only to verified organizers;
+    // populated externally by Discord bot / Admin SDK and ordered by timestamp ascending)
+    match /registrations/{registrationId} {
+      allow get: if isSignedIn()
+        && isValidId(registrationId)
+        && hasValidUserParent(request.auth.uid);
+
+      allow list: if isSignedIn()
+        && hasValidUserParent(request.auth.uid);
+
+      allow create, update, delete: if false;
+    }
+
+    function isValidTournamentRegistry(data, tournamentId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidTopTournamentParent(tournamentId) {
+      return existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId))
+        && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasExistingTopTournamentOwner(tournamentId) {
+      return exists(/databases/$(database)/documents/tournaments/$(tournamentId))
+        && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidDiscordPrivateConfig(data, tournamentId, configId) {
+      return configId == 'discord'
+        && data.keys().hasAll([
+          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
+          'targetChannelId', 'autoCreateConfirmedChannel', 'requiredMentions',
+          'teamsPerGroupLimit', 'autoConfirmInDiscord', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tournamentId', 'ownerId', 'syncSourceMode', 'botToken',
+          'targetChannelId', 'autoCreateConfirmedChannel', 'confirmedChannelId',
+          'requiredMentions', 'teamsPerGroupLimit', 'autoConfirmInDiscord',
+          'lastVerifiedBotName', 'lastVerifiedChannelName', 'createdAt', 'updatedAt'
+        ])
+        && data.id == 'discord'
+        && isValidId(data.tournamentId)
+        && data.tournamentId == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.syncSourceMode in ['registrations', 'confirmed']
+        && data.botToken is string
+        && data.botToken.size() <= 256
+        && data.targetChannelId is string
+        && data.targetChannelId.size() <= 64
+        && data.autoCreateConfirmedChannel is bool
+        && (!('confirmedChannelId' in data) || (data.confirmedChannelId is string && data.confirmedChannelId.size() <= 64))
+        && data.requiredMentions is int
+        && data.requiredMentions >= 0
+        && data.requiredMentions <= 5
+        && data.teamsPerGroupLimit is int
+        && data.teamsPerGroupLimit >= 2
+        && data.teamsPerGroupLimit <= 24
+        && data.autoConfirmInDiscord is bool
+        && (!('lastVerifiedBotName' in data) || (data.lastVerifiedBotName is string && data.lastVerifiedBotName.size() <= 100))
+        && (!('lastVerifiedChannelName' in data) || (data.lastVerifiedChannelName is string && data.lastVerifiedChannelName.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerifiedDiscordTeam(data, tournamentId, teamId) {
+      return data.keys().hasAll([
+          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName',
+          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tournamentId', 'ownerId', 'slotNumber', 'teamName', 'tag',
+          'players', 'verified', 'source', 'subGroupIndex', 'subGroupLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == teamId
+        && isValidId(data.tournamentId)
+        && data.tournamentId == tournamentId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.slotNumber is int
+        && data.slotNumber >= 1
+        && data.slotNumber <= 500
+        && data.teamName is string
+        && data.teamName.size() >= 1
+        && data.teamName.size() <= 100
+        && (!('tag' in data) || (data.tag is string && data.tag.size() <= 10))
+        && data.players is list
+        && data.players.size() <= 6
+        && (data.players.size() == 0 || data.players[0] is string)
+        && data.verified is bool
+        && data.source in ['discord_bot', 'quick_paste', 'manual']
+        && data.subGroupIndex is int
+        && data.subGroupIndex >= 0
+        && data.subGroupIndex <= 50
+        && data.subGroupLabel is string
+        && data.subGroupLabel.size() >= 1
+        && data.subGroupLabel.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Owner-gated top-level tournament registry supporting private bot config & verified Discord teams
+    match /tournaments/{tournamentId} {
+      allow get: if isSignedIn()
+        && isValidId(tournamentId)
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(tournamentId)
+        && hasValidUserParent(request.auth.uid)
+        && isValidTournamentRegistry(incoming(), tournamentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(tournamentId)
+        && hasValidUserParent(request.auth.uid)
+        && isValidTournamentRegistry(incoming(), tournamentId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isValidId(tournamentId)
+        && existing().ownerId == request.auth.uid;
+
+      // Private multi-bot config & token (strictly isolated to tournament owner; never listable)
+      match /privateConfig/{configId} {
+        allow get: if isSignedIn()
+          && isValidId(tournamentId)
+          && configId == 'discord'
+          && hasExistingTopTournamentOwner(tournamentId)
+          && (resource == null || resource.data.ownerId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isSignedIn()
+          && isValidId(tournamentId)
+          && configId == 'discord'
+          && hasValidTopTournamentParent(tournamentId)
+          && isValidDiscordPrivateConfig(incoming(), tournamentId, configId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(tournamentId)
+          && configId == 'discord'
+          && hasValidTopTournamentParent(tournamentId)
+          && isValidDiscordPrivateConfig(incoming(), tournamentId, configId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().tournamentId == existing().tournamentId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'syncSourceMode', 'botToken', 'targetChannelId',
+            'autoCreateConfirmedChannel', 'confirmedChannelId',
+            'requiredMentions', 'teamsPerGroupLimit', 'autoConfirmInDiscord',
+            'lastVerifiedBotName', 'lastVerifiedChannelName', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(tournamentId)
+          && configId == 'discord'
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Confirmed teams synced from Discord bot or Quick Paste (real-time 12-team grouping)
+      match /teams/{teamId} {
+        allow get: if isSignedIn()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && hasExistingTopTournamentOwner(tournamentId)
+          && (resource == null || resource.data.ownerId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && resource.data.tournamentId == tournamentId
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && hasValidTopTournamentParent(tournamentId)
+          && isValidVerifiedDiscordTeam(incoming(), tournamentId, teamId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && hasValidTopTournamentParent(tournamentId)
+          && isValidVerifiedDiscordTeam(incoming(), tournamentId, teamId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().tournamentId == existing().tournamentId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'slotNumber', 'teamName', 'tag', 'players', 'verified',
+            'source', 'subGroupIndex', 'subGroupLabel', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

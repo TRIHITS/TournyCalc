@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-wizard-display: 'Cinzel', Georgia, serif;
+    --font-wizard-ui: 'Rajdhani', 'Plus Jakarta Sans', sans-serif;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #07040c;
+    color: #f1f5f9;
+    -webkit-text-size-adjust: 100%;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-wizard-display {
+    font-family: var(--font-wizard-display);
+  }
+
+  .font-wizard-ui {
+    font-family: var(--font-wizard-ui);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek vertical-thumb slider for Obsidian & Purple wizard */
+.wizard-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.wizard-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 22px;
+  border-radius: 4px;
+  background: #e9ddff;
+  border: 2px solid #8b5cf6;
+  box-shadow: 0 0 10px rgba(181, 148, 255, 0.55);
+}
+.wizard-slider::-moz-range-thumb {
+  width: 12px;
+  height: 22px;
+  border-radius: 4px;
+  background: #e9ddff;
+  border: 2px solid #8b5cf6;
+  box-shadow: 0 0 10px rgba(181, 148, 255, 0.55);
+}
+
+/* Remove default number input spinners for clean spreadsheet cells */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* Progressive downgrade for older/lower-tier devices (Android 7 / Win7 / older iOS) */
+html[data-device-tier='compat'] .backdrop-blur-sm,
+html[data-device-tier='compat'] .backdrop-blur-md,
+html[data-device-tier='compat'] .backdrop-blur-xs {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@keyframes splashFadeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-splash-fade-in {
+  animation: splashFadeIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+

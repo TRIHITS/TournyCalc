@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#07040c" />
+    <meta name="application-name" content="TournyCalc" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TournyCalc" />
+    <title>TournyCalc</title>
+    <link rel="manifest" href="./manifest.json" crossorigin="use-credentials" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta
+      name="description"
+      content="Tournament manager and live points table calculator with scoring rules, match entry grid, and broadcast PNG table generator."
+    />
+    <meta property="og:title" content="TournyCalc" />
+    <meta
+      property="og:description"
+      content="Tournament manager and live points table calculator with scoring rules, match entry grid, and broadcast PNG table generator."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Audiowide&family=Bangers&family=Barlow+Condensed:wght@600;700;800&family=Bebas+Neue&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@600;700;800&family=Creepster&family=Exo+2:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Metal+Mania&family=Montserrat:wght@600;700;800&family=Orbitron:wght@600;700;800&family=Oswald:wght@500;600;700&family=Outfit:wght@500;600;700&family=Permanent+Marker&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Rajdhani:wght@600;700&family=Russo+One&family=Share+Tech+Mono&family=Teko:wght@500;600;700&family=Yuji+Syuku&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      window.__DAG_DEFERRED_PROMPT__ = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__DAG_DEFERRED_PROMPT__ = e;
+        window.dispatchEvent(new CustomEvent('dag-install-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__DAG_DEFERRED_PROMPT__ = null;
+        window.dispatchEvent(new CustomEvent('dag-app-installed'));
+      });
+    </script>
+  </head>
+  <body class="bg-[#07040c] text-slate-100 antialiased selection:bg-purple-500/30 selection:text-purple-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
