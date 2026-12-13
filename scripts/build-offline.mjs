@@ -154,7 +154,7 @@ export async function buildOfflineHtmlBundle() {
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="format-detection" content="telephone=no" />
-    <meta name="theme-color" content="#07040c" />
+    <meta name="theme-color" content="#0f172a" />
     <meta name="application-name" content="TournyCalc" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -162,11 +162,12 @@ export async function buildOfflineHtmlBundle() {
     <meta name="apple-mobile-web-app-title" content="TournyCalc" />
     <title>TournyCalc</title>
     <link rel="manifest" href="./manifest.json" />
-    <link rel="icon" type="image/png" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <meta
       name="description"
-      content="Tourny Calc (Powered by D.A.G) is a lightweight, easy-to-use tournament score and points calculator built for esports organizers, hosts, and players."
+      content="Free Fire Esports Tournament Points Calculator and Live Discord Sync"
     />
     <script>
       window.__DAG_STATIC_BUNDLE__ = true;
