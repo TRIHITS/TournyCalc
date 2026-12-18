@@ -12,6 +12,15 @@ import {
   Tournament,
 } from '../types/tournament';
 import { TRIHITS_BACKDROPS } from '../data/trihitsMedia';
+import { TRIHITS_THEMES, TrihitsThemePalette } from '../data/trihitsAssets';
+import {
+  findBackdropPresetById,
+  getBackdropDataUrl,
+  POSTER_BACKDROPS_60,
+  POSTER_THEMES_60,
+  themePresetToTrihitsPalette,
+  type BackdropCategory,
+} from '../data/posterPresets';
 
 export const DEFAULT_IMAGE_FILTERS: PosterImageFilters = {
   brightness: 0,
@@ -151,6 +160,135 @@ export interface BuiltInStudioBackdrop {
   accent: string;
   lightSurface?: boolean;
   dataUrl: string;
+  group?: 'photo' | 'pro' | 'theme' | 'illustrated';
+  category?: Exclude<BackdropCategory, 'all'> | 'classic';
+  is3D?: boolean;
+  number?: number;
+  signatureFrameLabel?: string;
+}
+
+function parseSvgColor(
+  raw: string | undefined,
+  fallbackHex = '#ffffff'
+): { color: string; opacity?: string } {
+  const val = (raw || '').trim();
+  if (!val) return { color: fallbackHex };
+  const rgbaMatch = val.match(
+    /^rgba\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)$/i
+  );
+  if (rgbaMatch) {
+    const r = Math.round(Number(rgbaMatch[1]));
+    const g = Math.round(Number(rgbaMatch[2]));
+    const b = Math.round(Number(rgbaMatch[3]));
+    const a = Math.max(0, Math.min(1, Number(rgbaMatch[4])));
+    return { color: `rgb(${r},${g},${b})`, opacity: a.toFixed(2) };
+  }
+  return { color: val };
+}
+
+function isBrightHexColor(hex: string): boolean {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length !== 6 && clean.length !== 3) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return false;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.56;
+}
+
+const themeSvgDataUrlCache = new Map<string, string>();
+
+export function getThemeBackdropDataUrl(palette: TrihitsThemePalette): string {
+  const cached = themeSvgDataUrlCache.get(palette.id);
+  if (cached) return cached;
+
+  const stops: string[] = [
+    `<stop offset="0%" stop-color="${palette.bgStart}"/>`,
+    ...(palette.bgMid
+      ? [`<stop offset="55%" stop-color="${palette.bgMid}"/>`]
+      : []),
+    `<stop offset="100%" stop-color="${palette.bgEnd}"/>`,
+  ];
+
+  let glowCx = '50%';
+  let glowCy = '12%';
+  if (palette.glowPos === 'top-left') {
+    glowCx = '18%';
+    glowCy = '8%';
+  } else if (palette.glowPos === 'top-right') {
+    glowCx = '85%';
+    glowCy = '10%';
+  } else if (palette.glowPos === 'bottom-center') {
+    glowCx = '50%';
+    glowCy = '96%';
+  }
+
+  const glowStop = palette.glowColor
+    ? parseSvgColor(palette.glowColor, palette.pa)
+    : null;
+  const glowDef = glowStop
+    ? `<radialGradient id="tg" cx="${glowCx}" cy="${glowCy}" r="58%">
+        <stop offset="0%" stop-color="${glowStop.color}" stop-opacity="${glowStop.opacity ?? '0.52'}"/>
+        <stop offset="100%" stop-color="${glowStop.color}" stop-opacity="0"/>
+      </radialGradient>`
+    : '';
+  const glowRect = glowStop ? `<rect width="800" height="800" fill="url(#tg)"/>` : '';
+
+  let patternDef = '';
+  let patternOverlay = '';
+  if (palette.pattern === 'dots' || palette.pattern === 'snow') {
+    const isDots = palette.pattern === 'dots';
+    const fill = isDots ? palette.pa || '#a3e635' : '#ffffff';
+    const op = isDots ? '0.28' : '0.48';
+    const size = isDots ? 24 : 34;
+    patternDef = `<pattern id="tp" width="${size}" height="${size}" patternUnits="userSpaceOnUse">
+      <circle cx="${size / 2}" cy="${size / 2}" r="2.1" fill="${fill}" opacity="${op}"/>
+    </pattern>`;
+    patternOverlay = `<rect width="800" height="800" fill="url(#tp)"/>`;
+  } else if (palette.pattern === 'diagonal' || palette.pattern === 'stripes') {
+    const isDiag = palette.pattern === 'diagonal';
+    const stroke = isDiag ? palette.pa || '#fbbf24' : '#ffffff';
+    const op = isDiag ? '0.12' : '0.11';
+    patternDef = `<pattern id="tp" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="16" height="40" fill="${stroke}" opacity="${op}"/>
+    </pattern>`;
+    patternOverlay = `<rect width="800" height="800" fill="url(#tp)"/>`;
+  } else if (palette.pattern === 'mountains') {
+    patternOverlay = `<path d="M0 800 L0 656 L120 564 L224 660 L360 518 L496 680 L624 574 L800 694 L800 800 Z" fill="#140822" opacity="0.92"/>`;
+  } else if (palette.pattern === 'pines') {
+    const fill = palette.id === 'xmas' ? '#052e16' : '#051a14';
+    patternOverlay = `<path d="M0 800 L48 644 L96 800 L144 664 L200 800 L256 632 L320 800 L384 670 L440 800 L504 624 L568 800 L624 654 L688 800 L744 648 L800 800 Z" fill="${fill}" opacity="0.92"/>`;
+  } else if (palette.pattern === 'pumpkins') {
+    patternOverlay = `<circle cx="680" cy="76" r="46" fill="#fde68a" opacity="0.9"/>
+      <ellipse cx="120" cy="758" rx="74" ry="48" fill="#f97316" opacity="0.92"/>
+      <ellipse cx="360" cy="766" rx="92" ry="54" fill="#ea580c" opacity="0.92"/>
+      <ellipse cx="640" cy="756" rx="82" ry="50" fill="#f97316" opacity="0.92"/>`;
+  } else if (palette.pattern === 'graves') {
+    patternOverlay = `<circle cx="648" cy="78" r="38" fill="#e5e7eb" opacity="0.72"/>
+      <path d="M48 800 V690 Q48 646 88 646 Q128 646 128 690 V800 Z M320 800 V712 Q320 676 352 676 Q384 676 384 712 V800 Z M592 800 V682 Q592 638 632 638 Q672 638 672 682 V800 Z" fill="#0a0a12" opacity="0.92"/>`;
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="tb" x1="0" y1="0" x2="0" y2="1">${stops.join('')}</linearGradient>
+      ${glowDef}
+      ${patternDef}
+    </defs>
+    <rect width="800" height="800" fill="url(#tb)"/>
+    ${glowRect}
+    ${patternOverlay}
+  </svg>`;
+
+  const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  themeSvgDataUrlCache.set(palette.id, url);
+  return url;
 }
 
 function buildProBackdropSvg(id: string): string {
@@ -371,17 +509,67 @@ export const STUDIO_PHOTO_BACKDROPS: BuiltInStudioBackdrop[] = TRIHITS_BACKDROPS
     label: b.label,
     accent: PHOTO_BACKDROP_ACCENTS[b.id] ?? '#f59e0b',
     dataUrl: b.dataUrl,
+    group: 'photo',
   })
 );
+
+const SEEN_THEME_IDS = new Set<string>(TRIHITS_THEMES.map((t) => t.id));
+
+export const STUDIO_THEME_BACKDROPS: BuiltInStudioBackdrop[] = [
+  ...TRIHITS_THEMES.map((t, idx) => ({
+    id: t.id,
+    label: t.label,
+    accent: t.pa || t.swatch || '#f59e0b',
+    lightSurface: isBrightHexColor(t.bgStart),
+    dataUrl: getThemeBackdropDataUrl(t),
+    group: 'theme' as const,
+    category: 'classic' as const,
+    number: idx + 1,
+  })),
+  ...POSTER_THEMES_60.filter((t) => !SEEN_THEME_IDS.has(t.id)).map((t) => {
+    const palette = themePresetToTrihitsPalette(t);
+    return {
+      id: t.id,
+      label: t.label,
+      accent: t.primary,
+      lightSurface: Boolean(t.lightSurface) || isBrightHexColor(t.bgStart),
+      dataUrl: getThemeBackdropDataUrl(palette),
+      group: 'theme' as const,
+      number: t.number,
+    };
+  }),
+];
+
+export const STUDIO_ILLUSTRATED_BACKDROPS: BuiltInStudioBackdrop[] =
+  POSTER_BACKDROPS_60.map((b) => ({
+    id: b.id,
+    label: b.label,
+    accent: b.primary,
+    lightSurface: Boolean(b.lightSurface),
+    dataUrl: getBackdropDataUrl(b),
+    group: 'illustrated' as const,
+    category: b.category,
+    is3D: Boolean(b.is3D),
+    number: b.number,
+    signatureFrameLabel: b.signatureFrameLabel,
+  }));
 
 export function findBuiltInStudioBackdrop(
   id?: string
 ): BuiltInStudioBackdrop | undefined {
   if (!id) return undefined;
-  return (
+  const direct =
     STUDIO_BUILTIN_BACKDROPS.find((b) => b.id === id) ??
-    STUDIO_PHOTO_BACKDROPS.find((b) => b.id === id)
-  );
+    STUDIO_PHOTO_BACKDROPS.find((b) => b.id === id) ??
+    STUDIO_THEME_BACKDROPS.find((b) => b.id === id) ??
+    STUDIO_ILLUSTRATED_BACKDROPS.find((b) => b.id === id);
+  if (direct) return direct;
+
+  const aliased = findBackdropPresetById(id);
+  if (aliased) {
+    return STUDIO_ILLUSTRATED_BACKDROPS.find((b) => b.id === aliased.id);
+  }
+  return undefined;
 }
 
 const TEMPLATES_STORAGE_KEY = 'tournycalc_custom_poster_templates_v1';
@@ -507,7 +695,10 @@ export type StarterLayoutPresetId =
   | 'slot-3x4-slanted'
   | 'slot-4x4-torn'
   | 'mvp-top3-spotlight'
-  | 'champions-crest-finale';
+  | 'champions-crest-finale'
+  | 'booyah-team-skills'
+  | 'head-to-head-vs'
+  | 'tournament-mvp-showcase';
 
 export const STUDIO_STARTER_LAYOUTS: Array<{
   id: StarterLayoutPresetId;
@@ -543,6 +734,21 @@ export const STUDIO_STARTER_LAYOUTS: Array<{
     id: 'champions-crest-finale',
     label: 'Champions Crest Finale',
     desc: 'Gold title + Top 6 + Top 3 MVP',
+  },
+  {
+    id: 'booyah-team-skills',
+    label: 'Booyah! Team Stats & Skills',
+    desc: 'FFMIC winning squad 4-player skill cards & MVP badge',
+  },
+  {
+    id: 'head-to-head-vs',
+    label: 'Head-to-Head VS',
+    desc: 'Squad A vs B split-screen FFMIC comparison',
+  },
+  {
+    id: 'tournament-mvp-showcase',
+    label: 'Tournament MVP Showcase',
+    desc: '#1 MVP IGN, role, KPM, team kill share & FF skills',
   },
 ];
 
@@ -778,6 +984,113 @@ export function buildStarterLayoutBlocks(
         },
       ];
     }
+    case 'booyah-team-skills':
+      return [
+        crestBlock,
+        {
+          ...titleBlock,
+          text: 'BOOYAH! TEAM & MVP SPOTLIGHT',
+          fontFamily: 'Anton',
+          textEffect: 'gold-metallic',
+        },
+        {
+          ...subBlock,
+          text: subText,
+        },
+        {
+          id: createBlockId('booyah'),
+          type: 'booyah_spotlight',
+          label: 'Booyah! Team Stats & Skills',
+          x: headerPadX,
+          y: bodyStartY,
+          width: fullW,
+          height: bodyH,
+          fontFamily: 'Rajdhani',
+          fontSize: 18,
+          logoSize: 44,
+          textEffect: 'drop-shadow',
+          textColor: '#f8fafc',
+          bgColor: '#0e0b1a',
+          bgOpacity: 92,
+          skewDeg: -4,
+          accentColor: accent,
+        },
+      ];
+    case 'head-to-head-vs': {
+      const teamAId = tournament.teams[0]?.id;
+      const teamBId = tournament.teams[1]?.id ?? tournament.teams[0]?.id;
+      return [
+        { ...crestBlock, accentColor: '#f59e0b' },
+        {
+          ...titleBlock,
+          text: 'HEAD-TO-HEAD // SQUAD VS',
+          fontFamily: 'Anton',
+          textEffect: 'gold-metallic',
+          accentColor: '#f59e0b',
+        },
+        {
+          ...subBlock,
+          text: subText,
+          textColor: '#fde047',
+          accentColor: '#f59e0b',
+        },
+        {
+          id: createBlockId('vs'),
+          type: 'head_to_head',
+          label: 'Head-to-Head Squad VS',
+          x: headerPadX,
+          y: bodyStartY,
+          width: fullW,
+          height: bodyH,
+          fontFamily: 'Rajdhani',
+          fontSize: 18,
+          logoSize: 52,
+          textEffect: 'drop-shadow',
+          textColor: '#f8fafc',
+          bgColor: '#130824',
+          bgOpacity: 94,
+          skewDeg: -6,
+          accentColor: '#f59e0b',
+          vsTeamAId: teamAId,
+          vsTeamBId: teamBId,
+        },
+      ];
+    }
+    case 'tournament-mvp-showcase':
+      return [
+        { ...crestBlock, accentColor: '#f59e0b' },
+        {
+          ...titleBlock,
+          text: 'TOURNAMENT MVP SHOWCASE',
+          fontFamily: 'Anton',
+          textEffect: 'gold-metallic',
+          accentColor: '#f59e0b',
+        },
+        {
+          ...subBlock,
+          text: subText,
+          textColor: '#fde047',
+          accentColor: '#f59e0b',
+        },
+        {
+          id: createBlockId('mvpshow'),
+          type: 'mvp_showcase',
+          label: 'Tournament MVP Showcase',
+          x: headerPadX,
+          y: bodyStartY,
+          width: fullW,
+          height: bodyH,
+          fontFamily: 'Rajdhani',
+          fontSize: 20,
+          logoSize: 58,
+          textEffect: 'gold-metallic',
+          textColor: '#f8fafc',
+          bgColor: '#130824',
+          bgOpacity: 94,
+          skewDeg: -5,
+          accentColor: '#f59e0b',
+        },
+      ];
     case 'pro-slanted-14':
     default:
       return [
@@ -841,6 +1154,8 @@ export function createPosterBlock(
     imageSource?: 'cutout' | 'sticker' | 'team_logo';
     imageDataUrl?: string;
     teamId?: string;
+    vsTeamAId?: string;
+    vsTeamBId?: string;
     label?: string;
   }
 ): PosterCanvasBlock {
@@ -938,6 +1253,91 @@ export function createPosterBlock(
         skewDeg: -8,
         accentColor: accent,
         mvpCount: count,
+      };
+    }
+    case 'booyah_spotlight': {
+      const w = Math.min(dims.width - 40, aspectRatio === '16:9' ? 960 : 740);
+      const h =
+        aspectRatio === '9:16'
+          ? 640
+          : aspectRatio === '16:9'
+            ? 390
+            : 500;
+      return {
+        id: createBlockId('booyah'),
+        type,
+        label: 'Booyah! Team Stats & Skills',
+        x: Math.max(0, Math.min(dims.width - w, Math.round(cx - w / 2 + shift))),
+        y: Math.max(0, Math.min(dims.height - h, Math.round(cy - h / 2 + 24 + shift))),
+        width: w,
+        height: h,
+        fontFamily: 'Rajdhani',
+        fontSize: 18,
+        logoSize: 44,
+        textEffect: 'drop-shadow',
+        textColor: '#f8fafc',
+        bgColor: '#0e0b1a',
+        bgOpacity: 92,
+        skewDeg: -4,
+        accentColor: accent,
+        teamId: options?.teamId,
+      };
+    }
+    case 'head_to_head': {
+      const w = Math.min(dims.width - 40, aspectRatio === '16:9' ? 960 : 740);
+      const h =
+        aspectRatio === '9:16'
+          ? 620
+          : aspectRatio === '16:9'
+            ? 390
+            : 500;
+      return {
+        id: createBlockId('vs'),
+        type,
+        label: 'Head-to-Head Squad VS',
+        x: Math.max(0, Math.min(dims.width - w, Math.round(cx - w / 2 + shift))),
+        y: Math.max(0, Math.min(dims.height - h, Math.round(cy - h / 2 + 24 + shift))),
+        width: w,
+        height: h,
+        fontFamily: 'Rajdhani',
+        fontSize: 18,
+        logoSize: 52,
+        textEffect: 'drop-shadow',
+        textColor: '#f8fafc',
+        bgColor: '#130824',
+        bgOpacity: 94,
+        skewDeg: -6,
+        accentColor: options?.accentColor || '#f59e0b',
+        vsTeamAId: options?.vsTeamAId,
+        vsTeamBId: options?.vsTeamBId,
+      };
+    }
+    case 'mvp_showcase': {
+      const w = Math.min(dims.width - 40, aspectRatio === '16:9' ? 960 : 740);
+      const h =
+        aspectRatio === '9:16'
+          ? 640
+          : aspectRatio === '16:9'
+            ? 390
+            : 500;
+      return {
+        id: createBlockId('mvpshow'),
+        type,
+        label: 'Tournament MVP Showcase',
+        x: Math.max(0, Math.min(dims.width - w, Math.round(cx - w / 2 + shift))),
+        y: Math.max(0, Math.min(dims.height - h, Math.round(cy - h / 2 + 24 + shift))),
+        width: w,
+        height: h,
+        fontFamily: 'Rajdhani',
+        fontSize: 20,
+        logoSize: 58,
+        textEffect: 'gold-metallic',
+        textColor: '#f8fafc',
+        bgColor: '#130824',
+        bgOpacity: 94,
+        skewDeg: -5,
+        accentColor: options?.accentColor || '#f59e0b',
+        teamId: options?.teamId,
       };
     }
     case 'event_title': {
@@ -1103,6 +1503,18 @@ export function remapBlocksForAspect(
     } else if (toAspect === '16:9' && b.type === 'standings_table') {
       newW = Math.max(newW, toDims.width - padX * 2);
       newH = Math.max(280, Math.min(toDims.height - 110, newH));
+    } else if (
+      b.type === 'booyah_spotlight' ||
+      b.type === 'head_to_head' ||
+      b.type === 'mvp_showcase'
+    ) {
+      newW = Math.max(newW, toDims.width - padX * 2);
+      newH =
+        toAspect === '9:16'
+          ? Math.max(460, Math.min(toDims.height - 180, newH))
+          : toAspect === '16:9'
+            ? Math.max(300, Math.min(toDims.height - 120, newH))
+            : Math.max(380, Math.min(toDims.height - 160, newH));
     }
 
     const centerRatioX = (b.x + b.width / 2) / fromDims.width;

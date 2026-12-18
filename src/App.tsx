@@ -37,6 +37,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Trophy,
+  Tv,
   Users,
   WifiOff,
   X,
@@ -44,6 +45,7 @@ import {
 import { AuthSetupModal } from './components/AuthSetupModal';
 import { BracketView } from './components/BracketView';
 import { ConnectBotModal } from './components/ConnectBotModal';
+import { LiveStreamOverlayModal } from './components/LiveStreamOverlayModal';
 import { MatchEntryView } from './components/MatchEntryView';
 import { MultiGroupView } from './components/MultiGroupView';
 import { MvpLeaderboardView } from './components/MvpLeaderboardView';
@@ -55,6 +57,7 @@ import { RulesView } from './components/RulesView';
 import { ShareLinksModal } from './components/ShareLinksModal';
 import { Sidebar } from './components/Sidebar';
 import { SplashScreen } from './components/SplashScreen';
+import { SquadEliminatedToast } from './components/SquadEliminatedToast';
 import { StandingsView } from './components/StandingsView';
 import { TeamRegistrationView } from './components/TeamRegistrationView';
 import { TeamsView } from './components/TeamsView';
@@ -167,6 +170,12 @@ import {
   hasAbcMultiGroups,
   isMatchActive,
 } from './utils/scoring';
+import {
+  applyUiModeToDocument,
+  loadSavedUiMode,
+  saveUiMode,
+  TournyUiMode,
+} from './utils/uiMode';
 
 const STORAGE_KEY = 'dropzone_tablecalc_v2';
 const EMPTIED_FLAG_KEY = 'dag_emptied_tournaments_v1';
@@ -376,6 +385,17 @@ const TAB_LABELS: Record<WorkspaceTab, string> = {
   poster: 'Poster Studio',
 };
 
+const TAB_SLIDE_ORDER: Record<WorkspaceTab, number> = {
+  standings: 0,
+  matches: 1,
+  bracket: 1,
+  groups: 2,
+  mvp: 3,
+  teams: 4,
+  rules: 5,
+  poster: 6,
+};
+
 export default function App() {
   const initial = useMemo(() => loadLocalState(), []);
   const [tournaments, setTournaments] = useState<Tournament[]>(
@@ -384,7 +404,27 @@ export default function App() {
   const [activeTournamentId, setActiveTournamentId] = useState<string>(
     initial.activeTournamentId
   );
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('standings');
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>('standings');
+  const [tabSlideDir, setTabSlideDir] = useState<
+    'none' | 'forward' | 'backward'
+  >('none');
+  const activeTabRef = useRef<WorkspaceTab>('standings');
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const setActiveTab = useCallback((nextTab: WorkspaceTab) => {
+    const prevTab = activeTabRef.current;
+    if (prevTab !== nextTab) {
+      const prevIdx = TAB_SLIDE_ORDER[prevTab] ?? 0;
+      const nextIdx = TAB_SLIDE_ORDER[nextTab] ?? 0;
+      setTabSlideDir(nextIdx >= prevIdx ? 'forward' : 'backward');
+      activeTabRef.current = nextTab;
+    }
+    setActiveTabState(nextTab);
+  }, []);
+
   const [activeMatchId, setActiveMatchId] = useState<string>(
     initial.tournaments[0]?.matches[0]?.id ?? ''
   );
@@ -492,6 +532,28 @@ export default function App() {
   const [discordAccount, setDiscordAccount] =
     useState<DiscordOrganizerAccount | null>(() => loadStoredDiscordAccount());
   const [connectBotModalOpen, setConnectBotModalOpen] = useState(false);
+  const [liveOverlayOpen, setLiveOverlayOpen] = useState(false);
+  const [eliminationQueue, setEliminationQueue] = useState<
+    import('./types/tournament').EliminationBroadcastAlert[]
+  >([]);
+  const activeEliminationAlert = eliminationQueue[0] ?? null;
+
+  const handleTriggerEliminationAlert = useCallback(
+    (alert: import('./types/tournament').EliminationBroadcastAlert) => {
+      setEliminationQueue((prev) => [...prev, alert]);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!activeEliminationAlert) return;
+    const timerId = window.setTimeout(() => {
+      setEliminationQueue((prev) => prev.slice(1));
+    }, 4000);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [activeEliminationAlert?.id]);
   const [hasVerifiedBefore, setHasVerifiedBefore] = useState<boolean>(() =>
     hasStoredVerifiedOrganizer() ||
     Boolean(loadStoredGmailAccount()) ||
@@ -526,6 +588,17 @@ export default function App() {
   const [discordRedirectError, setDiscordRedirectError] = useState<string | null>(
     null
   );
+  const [uiMode, setUiMode] = useState<TournyUiMode>(() => loadSavedUiMode());
+
+  useEffect(() => {
+    applyUiModeToDocument(uiMode);
+  }, [uiMode]);
+
+  const handleChangeUiMode = useCallback((nextMode: TournyUiMode) => {
+    setUiMode(nextMode);
+    saveUiMode(nextMode);
+    applyUiModeToDocument(nextMode);
+  }, []);
   const [discordSync, setDiscordSync] = useState<DiscordSyncSnapshot | null>(
     () =>
       initial.activeTournamentId
@@ -2455,6 +2528,24 @@ export default function App() {
     }));
   };
 
+  const handleUpdateMatchEntries = (matchId: string, entries: MatchEntry[]) => {
+    if (entries.length === 0) return;
+    updateWorkspaceTournament((prev) => ({
+      ...prev,
+      matches: prev.matches.map((m) => {
+        if (m.id !== matchId) return m;
+        const nextEntries = { ...m.entries };
+        for (const entry of entries) {
+          nextEntries[entry.teamId] = entry;
+        }
+        return {
+          ...m,
+          entries: nextEntries,
+        };
+      }),
+    }));
+  };
+
   const handleQuickCreateTeam = (
     team: Team,
     entry: MatchEntry,
@@ -2751,6 +2842,29 @@ export default function App() {
       teams: prev.teams.map((t) =>
         t.id === teamId ? { ...t, logoDataUrl } : t
       ),
+    }));
+  };
+
+  const handleUpdatePlayerRole = (
+    teamId: string,
+    playerName: string,
+    role: import('./types/tournament').PlayerEsportsRole | undefined
+  ) => {
+    updateWorkspaceTournament((prev) => ({
+      ...prev,
+      teams: prev.teams.map((t) => {
+        if (t.id !== teamId) return t;
+        const nextRoles = { ...(t.playerRoles ?? {}) };
+        if (role) {
+          nextRoles[playerName] = role;
+        } else {
+          delete nextRoles[playerName];
+        }
+        return {
+          ...t,
+          playerRoles: nextRoles,
+        };
+      }),
     }));
   };
 
@@ -3587,7 +3701,7 @@ export default function App() {
             onExit={handleDismissSharedPreview}
           />
         ) : (
-          <div className="mx-auto flex h-[100dvh] w-full max-w-md flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:border-x md:border-[#2d1b4e]/60">
+          <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
             <div className="w-full rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
               <Radio className="mx-auto h-8 w-8 text-amber-400 animate-pulse" />
               <h1 className="font-display text-base font-bold text-slate-100">
@@ -3619,7 +3733,7 @@ export default function App() {
   if (isSharedMode && !displayedTournament && urlSession.tourneyId) {
     return (
       <>
-        <div className="mx-auto flex h-[100dvh] w-full max-w-md flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:border-x md:border-[#2d1b4e]/60">
+        <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
           <div className="w-full rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
             <Radio className="mx-auto h-8 w-8 text-emerald-400 animate-pulse" />
             <h1 className="font-display text-base font-bold text-slate-100">
@@ -3720,7 +3834,16 @@ export default function App() {
     isOwnerMode && (wizardOpen || (!displayedTournament && !isSharedMode));
 
   return (
-    <div className="mx-auto flex h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-[#07040c] text-slate-100 md:border-x md:border-[#2d1b4e]/60">
+    <>
+      {uiMode === 'liquid' && (
+        <div aria-hidden="true" className="tc-liquid-canvas">
+          <div className="tc-liquid-orb tc-liquid-orb-amber" />
+          <div className="tc-liquid-orb tc-liquid-orb-orange" />
+          <div className="tc-liquid-orb tc-liquid-orb-violet" />
+          <div className="tc-liquid-orb tc-liquid-orb-cyan" />
+        </div>
+      )}
+      <div className="tc-app-shell relative flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-[#07040c] text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
       <input
         ref={emptyImportInputRef}
         type="file"
@@ -3734,6 +3857,8 @@ export default function App() {
         activeTournament={displayedTournament ?? activeTournament}
         activeTab={activeTab}
         roleMode={effectiveRoleMode}
+        uiMode={uiMode}
+        onChangeUiMode={handleChangeUiMode}
         user={user}
         gmailAccount={gmailAccount}
         discordAccount={discordAccount}
@@ -3798,9 +3923,9 @@ export default function App() {
           onTriggerRestoreJson={() => emptyImportInputRef.current?.click()}
         />
       ) : (
-        <div className="flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
+        <div className="relative z-10 flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
           {/* Fixed Two-Row Mobile Top Bar Contract */}
-          <header className="shrink-0 z-30 flex w-full flex-col gap-2 border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <header className="tc-header sticky top-0 shrink-0 z-30 flex w-full flex-col gap-2 rounded-none border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
             {/* Row 1: Navigation, Breadcrumb & Primary Tournament Actions */}
             <div className="flex w-full min-w-0 items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -3947,6 +4072,26 @@ export default function App() {
                 )}
 
                 <PWAInstallButton />
+
+                {displayedTournament && (
+                  <button
+                    type="button"
+                    onClick={() => setLiveOverlayOpen(true)}
+                    title="Live Stream Broadcast Overlay (Green Screen & Lower-Third)"
+                    aria-label="Live Stream Overlay"
+                    className="inline-flex items-center gap-1 rounded-md border border-purple-400/40 bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-200 hover:bg-purple-500/25 transition-colors whitespace-nowrap shrink-0 touch-manipulation"
+                  >
+                    <Tv className="h-3 w-3 shrink-0 text-purple-300" />
+                    <span>Overlay</span>
+                  </button>
+                )}
+
+                <span
+                  aria-hidden="true"
+                  className="tc-cyber-telemetry"
+                >
+                  {isOnline ? 'SYS.LIVE // SYNCED' : 'SYS.LOCAL // READY'}
+                </span>
               </div>
 
               {isOwnerMode && (
@@ -4033,7 +4178,7 @@ export default function App() {
 
         {/* Fixed-Viewport Main Workspace Content */}
         <main
-          className={`flex flex-1 min-h-0 w-full flex-col overflow-hidden ${
+          className={`flex flex-1 min-h-0 w-full max-w-full flex-col overflow-hidden ${
             activeTab === 'poster' ? 'p-0' : 'px-3 py-2'
           }`}
         >
@@ -4137,7 +4282,16 @@ export default function App() {
           )}
 
           {displayedTournament && (
-            <>
+            <div
+              key={`${displayedTournament.id}-${activeTab}`}
+              className={`flex flex-1 min-h-0 w-full flex-col overflow-hidden ${
+                tabSlideDir === 'forward'
+                  ? 'tc-tab-enter-forward'
+                  : tabSlideDir === 'backward'
+                    ? 'tc-tab-enter-backward'
+                    : ''
+              }`}
+            >
               {activeTab === 'standings' && (
                 <StandingsView
                   tournament={displayedTournament}
@@ -4224,8 +4378,10 @@ export default function App() {
                   onDeleteMatch={handleDeleteMatch}
                   onUpdateMatchMap={handleUpdateMatchMap}
                   onUpdateEntry={handleUpdateEntry}
+                  onUpdateEntries={handleUpdateMatchEntries}
                   onClearMatch={handleClearMatch}
                   onQuickCreateTeam={handleQuickCreateTeam}
+                  onSquadEliminated={handleTriggerEliminationAlert}
                 />
               )}
 
@@ -4250,7 +4406,11 @@ export default function App() {
               )}
 
               {activeTab === 'mvp' && (
-                <MvpLeaderboardView tournament={displayedTournament} />
+                <MvpLeaderboardView
+                  tournament={displayedTournament}
+                  readOnly={isViewOnly}
+                  onUpdatePlayerRole={isViewOnly ? undefined : handleUpdatePlayerRole}
+                />
               )}
 
               {activeTab === 'teams' && (
@@ -4327,43 +4487,66 @@ export default function App() {
                   onUpdatePosterOverrides={handleUpdatePosterOverrides}
                   onUpdateTeamLogo={handleUpdateTeamLogo}
                   onResetScoresOnly={handleResetScoresOnly}
+                  onOpenLiveOverlay={() => setLiveOverlayOpen(true)}
                 />
               )}
-            </>
+            </div>
           )}
         </main>
 
-        {/* Fixed Mobile Bottom Navigation Bar with Safe Area Inset */}
-        {displayedTournament && (
-          <nav
-            aria-label="Workspace navigation"
-            className="shrink-0 z-30 w-full border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
-          >
-            <div className="flex items-center justify-around gap-0.5">
-              {mobileBottomTabs.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 px-1 transition-colors ${
-                      isActive
-                        ? 'bg-amber-500/15 text-amber-400'
-                        : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
-                    }`}
+        {/* Fixed Mobile Bottom Navigation Bar with Sliding Fluid Pill & Safe Area Inset */}
+        {displayedTournament && (() => {
+          const activeBottomTabIndex = mobileBottomTabs.findIndex(
+            (t) => t.id === activeTab
+          );
+          return (
+            <nav
+              aria-label="Workspace navigation"
+              className="tc-bottom-nav sticky bottom-0 shrink-0 z-30 w-full rounded-none border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))]"
+            >
+              <div
+                className="tc-bottom-nav-grid relative grid items-center"
+                style={
+                  {
+                    '--tc-tab-count': mobileBottomTabs.length,
+                    '--tc-tab-index': Math.max(0, activeBottomTabIndex),
+                  } as React.CSSProperties
+                }
+              >
+                {activeBottomTabIndex >= 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="tc-bottom-pill-track pointer-events-none absolute inset-y-0 left-0 z-0"
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="w-full truncate text-center text-[10px] font-medium leading-tight">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-        )}
+                    <div className="tc-bottom-pill-inner mx-0.5 h-full" />
+                  </div>
+                )}
+
+                {mobileBottomTabs.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`tc-bottom-tab relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] py-1.5 px-1 select-none touch-manipulation ${
+                        isActive
+                          ? 'tc-bottom-tab-active text-amber-400'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Icon className="tc-bottom-tab-icon h-4 w-4 shrink-0" />
+                      <span className="tc-bottom-tab-label w-full truncate text-center text-[10px] font-medium leading-tight">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          );
+        })()}
       </div>
       )}
 
@@ -4509,6 +4692,19 @@ export default function App() {
       />
       {!splashRemoved && <SplashScreen fadingOut={splashFadingOut} />}
       <OfflineIndicator />
-    </div>
+      {!liveOverlayOpen && (
+        <SquadEliminatedToast alert={activeEliminationAlert} placement="app" />
+      )}
+      </div>
+      {displayedTournament && (
+        <LiveStreamOverlayModal
+          isOpen={liveOverlayOpen}
+          onClose={() => setLiveOverlayOpen(false)}
+          tournament={displayedTournament}
+          standings={standings}
+          eliminationAlert={activeEliminationAlert}
+        />
+      )}
+    </>
   );
 }

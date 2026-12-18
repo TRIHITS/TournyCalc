@@ -10,7 +10,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { Tournament } from '../types/tournament';
+import { PlayerEsportsRole, Tournament } from '../types/tournament';
 import {
   copyTextToClipboard,
   downloadDataUrl,
@@ -21,12 +21,36 @@ import { generateMvpPosterPngDataUrl } from '../utils/posterRenderer';
 import { calculateMvpLeaderboard, formatMvpText } from '../utils/scoring';
 import { SquadLogoBadge } from './SquadLogoBadge';
 
+export const ESPORTS_ROLES: PlayerEsportsRole[] = [
+  'Rusher',
+  'Sniper',
+  'IGL',
+  'Bomber',
+  'Support',
+];
+
+export const ROLE_BADGE_STYLES: Record<PlayerEsportsRole, string> = {
+  Rusher: 'border-rose-400/60 bg-rose-500/20 text-rose-200',
+  Sniper: 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200',
+  IGL: 'border-amber-400/65 bg-amber-500/20 text-amber-200',
+  Bomber: 'border-orange-400/60 bg-orange-500/20 text-orange-200',
+  Support: 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200',
+};
+
 interface MvpLeaderboardViewProps {
   tournament: Tournament;
+  readOnly?: boolean;
+  onUpdatePlayerRole?: (
+    teamId: string,
+    playerName: string,
+    role: PlayerEsportsRole | undefined
+  ) => void;
 }
 
 export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
   tournament,
+  readOnly = false,
+  onUpdatePlayerRole,
 }) => {
   const [copied, setCopied] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
@@ -67,7 +91,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
   return (
     <div className="flex flex-1 min-h-0 w-full flex-col overflow-hidden gap-2">
       {/* Pinned Top MVP Highlight Card */}
-      <div className="shrink-0 flex flex-col gap-2.5 rounded-xl border border-amber-500/30 bg-[#121722] p-3">
+      <div className="tc-cyber-stat shrink-0 flex flex-col gap-2.5 rounded-xl border border-amber-500/30 bg-[#121722] p-3">
         <div className="flex items-center gap-2.5 min-w-0">
           {leader ? (
             <SquadLogoBadge
@@ -83,16 +107,30 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-              <Award className="h-3 w-3 shrink-0" />
-              <span>Tournament MVP Leader</span>
+            <div className="flex items-center justify-between gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <Award className="h-3 w-3 shrink-0" />
+                <span className="truncate">Tournament MVP Leader</span>
+              </span>
+              <span aria-hidden="true" className="tc-cyber-telemetry">
+                MVP.TRACK // LIVE
+              </span>
             </div>
-            <h2 className="font-display text-base font-bold text-slate-50 truncate">
-              {leader ? leader.playerName : 'Awaiting Player Frags'}
-            </h2>
-            <p className="text-[11px] text-slate-400 truncate">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="font-display text-base font-bold text-slate-50 truncate">
+                {leader ? leader.playerName : 'Awaiting Player Frags'}
+              </h2>
+              {leader?.role && (
+                <span
+                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${ROLE_BADGE_STYLES[leader.role]}`}
+                >
+                  {leader.role}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400 truncate font-mono-num">
               {leader
-                ? `${leader.team.tag ? `[${leader.team.tag}] ` : ''}${leader.team.name} · ${leader.totalKills} kills (${leader.avgKills.toFixed(1)} avg)`
+                ? `${leader.team.tag ? `[${leader.team.tag}] ` : ''}${leader.team.name} · ${leader.totalKills}K · ${leader.avgKills.toFixed(2)} KPM · ${leader.teamKillSharePct.toFixed(1)}% Share`
                 : 'Assign MVP kills in Match Calculator to rank top fraggers.'}
             </p>
           </div>
@@ -127,10 +165,10 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
 
       {/* Scrollable Top Fraggers List — ZERO Horizontal Scrolling */}
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#121722]">
-        <div className="sticky top-0 z-10 grid grid-cols-[2.25rem_minmax(0,1fr)_3.75rem_3.25rem] items-center gap-1.5 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="sticky top-0 z-10 grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] items-center gap-1.5 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           <div className="font-mono-num">#</div>
-          <div className="truncate">Player IGN &amp; Squad</div>
-          <div className="text-right font-mono-num">M / Avg</div>
+          <div className="truncate">Player IGN · Role · Squad</div>
+          <div className="text-right font-mono-num">KPM / Share</div>
           <div className="text-right font-mono-num text-amber-400">Kills</div>
         </div>
 
@@ -144,8 +182,14 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
             mvpRows.map((row) => (
               <div
                 key={`${row.team.id}-${row.playerName}`}
-                className={`grid grid-cols-[2.25rem_minmax(0,1fr)_3.75rem_3.25rem] items-center gap-1.5 px-2.5 py-2.5 hover:bg-white/[0.02] ${
-                  row.rank === 1 ? 'bg-amber-500/[0.05]' : ''
+                className={`grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] items-center gap-1.5 px-2.5 py-2.5 hover:bg-white/[0.02] ${
+                  row.rank === 1
+                    ? 'tc-rank-row-1 bg-amber-500/[0.05]'
+                    : row.rank === 2
+                      ? 'tc-rank-row-2'
+                      : row.rank === 3
+                        ? 'tc-rank-row-3'
+                        : ''
                 }`}
               >
                 <div className="font-mono-num">
@@ -165,13 +209,45 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
                 </div>
 
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1 min-w-0">
-                    <span className="truncate text-xs font-semibold text-slate-100">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                    <span className="tc-cyber-squad-name truncate text-xs font-semibold text-slate-100">
                       {row.playerName}
                     </span>
                     {row.rank === 1 && (
                       <Flame className="h-3 w-3 shrink-0 text-amber-400" />
                     )}
+                    {!readOnly && onUpdatePlayerRole ? (
+                      <select
+                        aria-label={`Esports role for ${row.playerName}`}
+                        value={row.role ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value as PlayerEsportsRole | '';
+                          onUpdatePlayerRole(
+                            row.team.id,
+                            row.playerName,
+                            val || undefined
+                          );
+                        }}
+                        className={`rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider focus:outline-none ${
+                          row.role
+                            ? ROLE_BADGE_STYLES[row.role]
+                            : 'border-white/15 bg-[#0B0E14] text-slate-400'
+                        }`}
+                      >
+                        <option value="">+ Role</option>
+                        {ESPORTS_ROLES.map((roleOpt) => (
+                          <option key={roleOpt} value={roleOpt}>
+                            {roleOpt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : row.role ? (
+                      <span
+                        className={`rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${ROLE_BADGE_STYLES[row.role]}`}
+                      >
+                        {row.role}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                     <SquadLogoBadge
@@ -188,15 +264,17 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right font-mono-num text-[11px] text-slate-400">
-                  <div>{row.matchesPlayed}M</div>
-                  <div className="text-[10px] text-slate-500">
-                    {row.avgKills.toFixed(1)}/m
+                <div className="text-right font-mono-num text-[11px] text-slate-300">
+                  <div className="font-semibold">
+                    {row.avgKills.toFixed(2)} KPM
+                  </div>
+                  <div className="text-[10px] text-purple-300">
+                    {row.teamKillSharePct.toFixed(1)}% · {row.matchesPlayed}M
                   </div>
                 </div>
 
                 <div className="text-right font-mono-num">
-                  <div className="inline-flex items-center justify-end gap-0.5 text-sm font-bold text-amber-400">
+                  <div className="tc-score-badge inline-flex items-center justify-end gap-0.5 text-sm font-bold text-amber-400">
                     <Crosshair className="h-3 w-3" />
                     <span>{row.totalKills}</span>
                   </div>
@@ -258,6 +336,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
           </div>
 
           <img
+            data-poster-preserve="true"
             src={previewPngUrl}
             alt="Generated MVP Top Fraggers PNG preview"
             onClick={(e) => e.stopPropagation()}

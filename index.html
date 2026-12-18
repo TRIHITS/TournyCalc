@@ -34,6 +34,27 @@
       rel="stylesheet"
     />
     <script>
+      try {
+        var __savedUiMode = localStorage.getItem('dag_ui_mode_v1');
+        if (
+          __savedUiMode === 'battery' ||
+          __savedUiMode === 'liquid' ||
+          __savedUiMode === 'cyber' ||
+          __savedUiMode === 'amoled' ||
+          __savedUiMode === 'daylight'
+        ) {
+          document.documentElement.setAttribute('data-ui-mode', __savedUiMode);
+          document.documentElement.style.colorScheme =
+            __savedUiMode === 'daylight' ? 'light' : 'dark';
+        } else {
+          document.documentElement.setAttribute('data-ui-mode', 'battery');
+        }
+        var __savedLiquidGlow = localStorage.getItem('dag_liquid_glow_v1');
+        document.documentElement.setAttribute(
+          'data-liquid-glow',
+          __savedLiquidGlow === 'gold' ? 'gold' : 'spectrum'
+        );
+      } catch (e) {}
       window.__DAG_DEFERRED_PROMPT__ = null;
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();

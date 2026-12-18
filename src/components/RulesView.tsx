@@ -24,6 +24,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
       ...preset.rules,
       placementPoints: { ...preset.rules.placementPoints },
       qualificationCutoff: rules.qualificationCutoff,
+      firstBloodEnabled: Boolean(rules.firstBloodEnabled),
     });
   };
 
@@ -169,6 +170,49 @@ export const RulesView: React.FC<RulesViewProps> = ({
           <p className="mt-2 text-xs text-slate-500">
             Draws a qualification line on standings and PNG posters (0 = off).
           </p>
+        </div>
+
+        {/* First Blood (+1 PT) Toggle Setting */}
+        <div className="rounded-xl border border-white/[0.08] bg-[#121722] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm font-semibold text-slate-100">
+                  First Blood Bonus (+1 PT)
+                </span>
+                <span className="rounded bg-rose-500/15 border border-rose-500/35 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-rose-300">
+                  +1 PT
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Enables a First Blood (+1 PT) toggle badge on each squad&apos;s
+                match card for awarding the opening elimination bonus.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(rules.firstBloodEnabled)}
+              aria-label="Enable First Blood bonus (+1 PT)"
+              onClick={() =>
+                onUpdateRules({
+                  ...rules,
+                  firstBloodEnabled: !rules.firstBloodEnabled,
+                })
+              }
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
+                rules.firstBloodEnabled
+                  ? 'border-rose-400 bg-rose-600'
+                  : 'border-white/15 bg-[#0B0E14]'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  rules.firstBloodEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
         </div>
       </div>
 

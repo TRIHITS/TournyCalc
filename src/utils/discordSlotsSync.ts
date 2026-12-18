@@ -1017,6 +1017,134 @@ export function autoGenerateSubGroupsInTournament(
 }
 
 /**
+ * Distributes 24, 36, or 48 confirmed squads into 12-team groups (Group A..D)
+ * using a fair snake-draft seed pattern (1->A, 2->B, 3->C, 4->D, 5->D, 6->C, 7->B, 8->A...).
+ */
+export function snakeSeedSubGroupsInTournament(
+  prev: Tournament,
+  targetGroupCount?: number,
+  groupLimit = DISCORD_GROUP_SIZE,
+  orderedTeamIds?: string[]
+): Tournament {
+  const safeLimit = Math.max(2, Math.min(24, Math.round(groupLimit || DISCORD_GROUP_SIZE)));
+  const maxAllowedSubGroups = Math.max(1, Math.floor(64 / safeLimit));
+  const existingSubCount = getSubGroups(prev).length;
+  const derivedCount =
+    prev.teams.length >= 37
+      ? 4
+      : prev.teams.length >= 25
+        ? 3
+        : Math.max(2, existingSubCount || Math.ceil(prev.teams.length / safeLimit));
+  const count = Math.max(
+    2,
+    Math.min(maxAllowedSubGroups, targetGroupCount ?? derivedCount)
+  );
+  const neededTeams = count * safeLimit;
+
+  const orderMap = new Map<string, number>();
+  (orderedTeamIds ?? []).forEach((id, idx) => {
+    if (!orderMap.has(id)) orderMap.set(id, idx);
+  });
+  const origIndexMap = new Map<string, number>();
+  prev.teams.forEach((t, idx) => {
+    origIndexMap.set(t.id, idx);
+  });
+  const alreadySplitSubGroups = hasSubGroups(prev);
+
+  const sortedSeedTeams = [...prev.teams].sort((a, b) => {
+    const ia = orderMap.get(a.id);
+    const ib = orderMap.get(b.id);
+    if (ia !== undefined && ib !== undefined) return ia - ib;
+    if (ia !== undefined) return -1;
+    if (ib !== undefined) return 1;
+    if (alreadySplitSubGroups) {
+      return (origIndexMap.get(a.id) ?? 0) - (origIndexMap.get(b.id) ?? 0);
+    }
+    return a.slot - b.slot;
+  });
+
+  const paddedTeams = [...sortedSeedTeams];
+  while (paddedTeams.length < neededTeams) {
+    paddedTeams.push(
+      buildBlankTeam((paddedTeams.length % safeLimit) + 1, 'sg-snake')
+    );
+  }
+
+  const buckets: Team[][] = Array.from({ length: count }, () => []);
+  let cursor = 0;
+  let round = 0;
+  while (cursor < neededTeams && cursor < paddedTeams.length) {
+    const order =
+      round % 2 === 0
+        ? Array.from({ length: count }, (_, i) => i)
+        : Array.from({ length: count }, (_, i) => count - 1 - i);
+    let placed = false;
+    for (const gIdx of order) {
+      if (cursor >= neededTeams || cursor >= paddedTeams.length) break;
+      if (buckets[gIdx].length < safeLimit) {
+        buckets[gIdx].push(paddedTeams[cursor]);
+        cursor += 1;
+        placed = true;
+      }
+    }
+    if (!placed) break;
+    round += 1;
+  }
+
+  const nextGroups: StageGroup[] = [];
+  const nextTeams: Team[] = [];
+  const nextMatches: MatchRecord[] = [];
+
+  for (let gIdx = 0; gIdx < count; gIdx += 1) {
+    const groupId = getSubGroupId(gIdx);
+    const groupName = getDiscordGroupLabel(gIdx);
+    const slice = buckets[gIdx].map((t, idx) => ({
+      ...t,
+      slot: idx + 1,
+    }));
+    nextTeams.push(...slice);
+    nextGroups.push({
+      id: groupId,
+      name: groupName,
+      teamIds: slice.map((t) => t.id),
+      advanceCount: 6,
+      isFinals: false,
+    });
+
+    const existingGroupMatches = prev.matches.filter((m) => m.groupId === groupId);
+    if (existingGroupMatches.length > 0) {
+      nextMatches.push(...existingGroupMatches);
+    } else if (gIdx === 0 && !hasSubGroups(prev) && prev.matches.length > 0) {
+      nextMatches.push(
+        ...prev.matches.slice(0, 6).map((m) => ({ ...m, groupId }))
+      );
+    } else {
+      nextMatches.push(createEmptyMatch(1, slice, 'Bermuda', groupId));
+    }
+  }
+
+  const activeId =
+    nextGroups.find((g) => g.id === prev.activeGroupId)?.id ?? nextGroups[0].id;
+  const activeGroup =
+    nextGroups.find((g) => g.id === activeId) ?? nextGroups[0];
+
+  return {
+    ...prev,
+    format: prev.format === 'solo_duo' ? 'solo_duo' : 'br_squads',
+    activeGroupId: activeGroup.id,
+    stage: activeGroup.name,
+    groups: nextGroups,
+    teams: nextTeams.slice(0, 64),
+    matches: nextMatches.slice(0, 40),
+    maxSlots: Math.min(64, nextTeams.length),
+    poster: {
+      ...prev.poster,
+      subtitle: activeGroup.name.toUpperCase(),
+    },
+  };
+}
+
+/**
  * Fills tournament sub-groups (Group A = Teams 1-12, Group B = Teams 13-24, ...)
  * directly from synced Discord/verified registrations, keeping calculator rules intact.
  */

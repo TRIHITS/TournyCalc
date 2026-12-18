@@ -426,6 +426,12 @@ export function sanitizeTournamentPayload(
           if (typeof b.teamId === 'string') {
             cleanBlock.teamId = clampUtf8Bytes(b.teamId, 64);
           }
+          if (typeof b.vsTeamAId === 'string') {
+            cleanBlock.vsTeamAId = clampUtf8Bytes(b.vsTeamAId, 64);
+          }
+          if (typeof b.vsTeamBId === 'string') {
+            cleanBlock.vsTeamBId = clampUtf8Bytes(b.vsTeamBId, 64);
+          }
           if (typeof b.imageDataUrl === 'string' && b.imageDataUrl) {
             const rawImgBytes = utf8Encoder
               ? utf8Encoder.encode(b.imageDataUrl).length
@@ -446,6 +452,56 @@ export function sanitizeTournamentPayload(
     .filter((t) => isPlainRecord(t))
     .slice(0, 64)
     .map((t) => {
+      const cleanLoadouts: Record<string, Record<string, unknown>> = {};
+      if (isPlainRecord(t.playerLoadouts)) {
+        for (const idxKey of ['0', '1', '2', '3', '4', '5']) {
+          const rawEntry = (t.playerLoadouts as Record<string, unknown>)[idxKey];
+          if (!isPlainRecord(rawEntry)) continue;
+          const activeSkill =
+            typeof rawEntry.activeSkill === 'string'
+              ? clampUtf8Bytes(rawEntry.activeSkill.trim(), 32)
+              : '';
+          const passiveSkills = Array.isArray(rawEntry.passiveSkills)
+            ? rawEntry.passiveSkills
+                .slice(0, 3)
+                .map((s) => clampUtf8Bytes(String(s || '').trim(), 32))
+                .filter(Boolean)
+            : [];
+          const pet =
+            typeof rawEntry.pet === 'string'
+              ? clampUtf8Bytes(rawEntry.pet.trim(), 32)
+              : '';
+          const loadout =
+            typeof rawEntry.loadout === 'string'
+              ? clampUtf8Bytes(rawEntry.loadout.trim(), 32)
+              : '';
+          if (activeSkill || passiveSkills.length > 0 || pet || loadout) {
+            cleanLoadouts[idxKey] = {
+              ...(activeSkill ? { activeSkill } : {}),
+              ...(passiveSkills.length > 0 ? { passiveSkills } : {}),
+              ...(pet ? { pet } : {}),
+              ...(loadout ? { loadout } : {}),
+            };
+          }
+        }
+      }
+      const cleanRoles: Record<string, string> = {};
+      if (isPlainRecord(t.playerRoles)) {
+        const validRoles = new Set([
+          'Rusher',
+          'Sniper',
+          'IGL',
+          'Bomber',
+          'Support',
+        ]);
+        for (const [pKey, roleVal] of Object.entries(t.playerRoles).slice(0, 8)) {
+          const cleanName = clampUtf8Bytes(String(pKey || '').trim(), 40);
+          const cleanRole = String(roleVal || '').trim();
+          if (cleanName && validRoles.has(cleanRole)) {
+            cleanRoles[cleanName] = cleanRole;
+          }
+        }
+      }
       const cleanTeam: Record<string, unknown> = {
         id: clampUtf8Bytes(t.id || '', 64),
         slot: Number.isFinite(Number(t.slot)) ? Number(t.slot) : 1,
@@ -456,6 +512,12 @@ export function sanitizeTournamentPayload(
         players: Array.isArray(t.players)
           ? t.players.slice(0, 6).map((p) => clampUtf8Bytes(p || '', 40))
           : [],
+        ...(Object.keys(cleanLoadouts).length > 0
+          ? { playerLoadouts: cleanLoadouts }
+          : {}),
+        ...(Object.keys(cleanRoles).length > 0
+          ? { playerRoles: cleanRoles }
+          : {}),
       };
       if (typeof t.selfRegistered === 'boolean') {
         cleanTeam.selfRegistered = t.selfRegistered;
@@ -530,6 +592,7 @@ export function sanitizeTournamentPayload(
         0,
         Math.min(64, Number.isFinite(rawCutoff) ? rawCutoff : 6)
       ),
+      firstBloodEnabled: Boolean(tournament.rules?.firstBloodEnabled),
       placementPoints: cleanPlacement,
     },
     poster: cleanPoster,

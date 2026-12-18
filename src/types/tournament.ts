@@ -22,7 +22,22 @@ export interface ScoringRules {
   booyahBonus: number;
   placementPoints: Record<number, number>;
   qualificationCutoff: number;
+  firstBloodEnabled?: boolean;
 }
+
+export interface PlayerSkillLoadout {
+  activeSkill?: string;
+  passiveSkills?: string[];
+  pet?: string;
+  loadout?: string;
+}
+
+export type PlayerEsportsRole =
+  | 'Rusher'
+  | 'Sniper'
+  | 'IGL'
+  | 'Bomber'
+  | 'Support';
 
 export interface Team {
   id: string;
@@ -32,6 +47,8 @@ export interface Team {
   igl?: string;
   logoDataUrl?: string;
   players: string[];
+  playerLoadouts?: Record<string, PlayerSkillLoadout>;
+  playerRoles?: Record<string, PlayerEsportsRole>;
   selfRegistered?: boolean;
 }
 
@@ -53,9 +70,21 @@ export interface MatchEntry {
   teamId: string;
   rank: number | null;
   kills: number;
+  firstBlood?: boolean;
   penaltyPts?: number;
   penaltyNote?: string;
   playerKills?: Record<string, number>;
+}
+
+export interface EliminationBroadcastAlert {
+  id: string;
+  rank: number | null;
+  teamName: string;
+  teamTag: string;
+  teamSlot: number;
+  logoDataUrl?: string;
+  matchPts: number;
+  kills: number;
 }
 
 export interface MatchRecord {
@@ -151,6 +180,9 @@ export type PosterBlockType =
   | 'standings_table'
   | 'slot_grid'
   | 'mvp_cards'
+  | 'mvp_showcase'
+  | 'booyah_spotlight'
+  | 'head_to_head'
   | 'event_title'
   | 'week_subtitle'
   | 'organizer_crest'
@@ -198,6 +230,8 @@ export interface PosterCanvasBlock {
   imageSource?: 'cutout' | 'sticker' | 'team_logo';
   imageDataUrl?: string;
   teamId?: string;
+  vsTeamAId?: string;
+  vsTeamBId?: string;
   imageFilters?: PosterImageFilters;
 }
 
@@ -295,6 +329,7 @@ export interface MatchBreakdown {
   placementPts: number;
   killPts: number;
   booyahBonus: number;
+  firstBloodBonus?: number;
   penaltyPts: number;
   totalPts: number;
 }
@@ -309,6 +344,7 @@ export interface TeamStanding {
   placementPts: number;
   killPts: number;
   booyahBonusPts: number;
+  firstBloodPts?: number;
   penaltyPts: number;
   totalPts: number;
   bestRank: number | null;
@@ -336,9 +372,11 @@ export interface PlayerMvpStanding {
   rank: number;
   playerName: string;
   team: Team;
+  role?: PlayerEsportsRole;
   matchesPlayed: number;
   totalKills: number;
   avgKills: number;
+  teamKillSharePct: number;
   bestMatchKills: number;
   booyahs: number;
   csMvps: number;

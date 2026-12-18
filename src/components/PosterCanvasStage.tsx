@@ -37,6 +37,7 @@ import {
 } from '../types/tournament';
 import { resolvePosterLogoSrc } from '../utils/imageUtils';
 import {
+  collectSpotlightSkillUrls,
   loadStudioImage,
   preloadBlockFonts,
   renderDataBlockToOffscreenCanvas,
@@ -700,10 +701,12 @@ export const PosterCanvasStage = forwardRef<
         if (version !== syncRenderVersionRef.current || !fabricRef.current) return;
 
         const { poster } = tournament;
-        const builtInBd = findBuiltInStudioBackdrop(poster.backdropId);
+        const activeBackdropKey =
+          poster.backdropId !== undefined ? poster.backdropId : poster.theme;
+        const builtInBd = findBuiltInStudioBackdrop(activeBackdropKey);
         const presetBd =
-          !builtInBd && poster.backdropId
-            ? findBackdropPresetById(poster.backdropId)
+          !builtInBd && activeBackdropKey
+            ? findBackdropPresetById(activeBackdropKey)
             : undefined;
 
         const bgUrl = poster.customBgDataUrl
@@ -718,6 +721,13 @@ export const PosterCanvasStage = forwardRef<
 
         const teamLogoMap = new Map<string, HTMLImageElement>();
         const imageLayerUrlMap = new Map<string, HTMLImageElement>();
+        const skillIconMap = new Map<string, HTMLImageElement>();
+        const skillUrls = collectSpotlightSkillUrls(
+          doc.blocks,
+          tournament,
+          posterRows,
+          mvpRows
+        );
 
         const imageLayerSrcs: Array<{ id: string; src: string }> = [];
         for (const blk of doc.blocks) {
@@ -747,6 +757,10 @@ export const PosterCanvasStage = forwardRef<
           ...imageLayerSrcs.map(async (entry) => {
             const loaded = await loadCachedImage(entry.src);
             if (loaded) imageLayerUrlMap.set(entry.id, loaded);
+          }),
+          ...skillUrls.map(async (url) => {
+            const loaded = await loadCachedImage(url);
+            if (loaded) skillIconMap.set(url, loaded);
           }),
         ]);
 
@@ -1091,6 +1105,7 @@ export const PosterCanvasStage = forwardRef<
               posterRows,
               mvpRows,
               teamLogoMap,
+              skillIconMap,
               crestImg,
             }
           );
@@ -1207,6 +1222,7 @@ export const PosterCanvasStage = forwardRef<
     return (
       <div
         ref={containerRef}
+        data-poster-preserve="true"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}

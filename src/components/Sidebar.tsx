@@ -28,12 +28,18 @@ import {
 import { DiscordOrganizerAccount } from '../utils/discordAuth';
 import { DAG_LOGO_PATH } from '../utils/imageUtils';
 import { downloadBlob, isOfflineReviewBuild } from '../utils/platform';
+import {
+  TournyUiMode,
+  UI_MODE_OPTIONS,
+} from '../utils/uiMode';
 
 interface SidebarProps {
   tournaments: Tournament[];
   activeTournament: Tournament | undefined;
   activeTab: WorkspaceTab;
   roleMode?: ShareLinkMode;
+  uiMode: TournyUiMode;
+  onChangeUiMode: (mode: TournyUiMode) => void;
   user: User | null;
   gmailAccount: GmailLinkedAccount | null;
   discordAccount?: DiscordOrganizerAccount | null;
@@ -55,6 +61,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTournament,
   activeTab,
   roleMode = 'admin',
+  uiMode,
+  onChangeUiMode,
   user,
   gmailAccount,
   discordAccount = null,
@@ -141,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const sidebarBody = (
-    <div className="flex h-full h-[100dvh] w-[85%] max-w-xs flex-col bg-[#0F131C] border-r border-white/[0.08] shadow-2xl overflow-hidden">
+    <div className="tc-sidebar-panel flex h-full h-[100dvh] w-[85%] max-w-xs flex-col bg-[#0F131C] border-r border-white/[0.08] shadow-2xl overflow-hidden">
       {/* Non-clickable Brand Mark */}
       <div className="shrink-0 flex min-h-14 items-center justify-between px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] border-b border-white/[0.08]">
         <div
@@ -188,7 +196,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:pointer-events-none ${
                   active
-                    ? 'bg-amber-500/12 text-amber-300'
+                    ? 'tc-nav-active bg-amber-500/12 text-amber-300'
                     : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
                 }`}
               >
@@ -300,9 +308,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* Sample Loader + Data Setup + Account Footer */}
-      {isOwnerMode && (
+      {/* UI Mode + Sample Loader + Data Setup + Account Footer */}
+      {isOwnerMode ? (
         <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2">
+          <div className="space-y-1.5">
+            <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              UI MODE
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="UI Mode"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            >
+              {UI_MODE_OPTIONS.map((opt) => {
+                const isActive = uiMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => onChangeUiMode(opt.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      isActive
+                        ? 'tc-ui-pill-active border-amber-500/50 bg-amber-500/12 text-amber-300'
+                        : 'border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -440,6 +479,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
       </div>
+      ) : (
+        <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
+          <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            UI MODE
+          </p>
+          <div
+            role="radiogroup"
+            aria-label="UI Mode"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            {UI_MODE_OPTIONS.map((opt) => {
+              const isActive = uiMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  onClick={() => onChangeUiMode(opt.id)}
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    isActive
+                      ? 'tc-ui-pill-active border-amber-500/50 bg-amber-500/12 text-amber-300'
+                      : 'border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -448,7 +518,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-center">
-      <div className="relative flex h-full h-[100dvh] w-full max-w-md">
+      <div className="relative flex h-full h-[100dvh] w-full max-w-none md:max-w-md">
         <div
           className="fixed inset-0 bg-black/75 backdrop-blur-xs"
           onClick={onCloseMobile}

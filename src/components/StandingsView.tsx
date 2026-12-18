@@ -13,6 +13,7 @@ import {
   Link2,
   Mail,
   MessageCircle,
+  Mic,
   Radio,
   RefreshCw,
   Search,
@@ -89,6 +90,116 @@ interface StandingsViewProps {
 }
 
 type StandingsSortMode = 'official' | 'kills' | 'booyahs' | 'avg';
+
+function formatScenarioCombo(
+  neededPts: number,
+  rules: Tournament['rules']
+): string | null {
+  if (!Number.isFinite(neededPts) || neededPts <= 0) return null;
+  const kp = Math.max(0, rules.killPoints || 0);
+  const p1 = (rules.placementPoints[1] ?? 12) + (rules.booyahBonus ?? 0);
+  const maxSingleMatch = p1 + kp * 12;
+  if (neededPts > maxSingleMatch) return null;
+
+  if (kp <= 0) {
+    const ranks = Object.entries(rules.placementPoints)
+      .map(([r, pts]) => ({
+        rank: Number(r),
+        pts: Number(r) === 1 ? pts + (rules.booyahBonus ?? 0) : pts,
+      }))
+      .filter((x) => Number.isFinite(x.rank) && x.pts >= neededPts)
+      .sort((a, b) => a.pts - b.pts);
+    if (ranks.length === 0) return null;
+    return ranks[0].rank === 1 ? '#1 Booyah' : `#${ranks[0].rank}`;
+  }
+
+  if (neededPts <= kp * 3) {
+    const k = Math.ceil(neededPts / kp);
+    return `${k} ${k === 1 ? 'Kill' : 'Kills'}`;
+  }
+
+  const candidateRanks = [2, 3, 4, 5, 6, 8, 1];
+  for (const r of candidateRanks) {
+    const pPts =
+      r === 1
+        ? (rules.placementPoints[1] ?? 12) + (rules.booyahBonus ?? 0)
+        : (rules.placementPoints[r] ?? 0);
+    if (pPts > neededPts && r !== 1) continue;
+    const rem = Math.max(0, neededPts - pPts);
+    const killsNeeded = Math.ceil(rem / kp);
+    if (killsNeeded <= (r === 1 ? 12 : 6)) {
+      const rankText = r === 1 ? '#1 Booyah' : `#${r}`;
+      if (killsNeeded === 0) return rankText;
+      return `${rankText} + ${killsNeeded} ${killsNeeded === 1 ? 'Kill' : 'Kills'}`;
+    }
+  }
+
+  const booyahRem = Math.max(0, neededPts - p1);
+  const booyahKills = Math.ceil(booyahRem / kp);
+  return booyahKills === 0
+    ? '#1 Booyah'
+    : `#1 Booyah + ${booyahKills} ${booyahKills === 1 ? 'Kill' : 'Kills'}`;
+}
+
+function buildCasterScenario(
+  row: TeamStanding,
+  officialStandings: TeamStanding[],
+  rules: Tournament['rules'],
+  rushTarget: number
+): { leaderLine: string; thresholdLine: string | null } {
+  const leader = officialStandings[0];
+  const runnerUp = officialStandings[1];
+
+  let leaderLine = '#1 Leader';
+  if (row.rank === 1) {
+    if (runnerUp) {
+      const lead = row.totalPts - runnerUp.totalPts;
+      const vsTag = runnerUp.team.tag || runnerUp.team.name;
+      leaderLine =
+        lead > 0
+          ? `#1 Leader · Leading #2 (${vsTag}) by +${lead} PTS`
+          : `#1 Leader · Tied with #2 (${vsTag}) on ${row.totalPts} PTS`;
+    }
+  } else if (leader) {
+    const needOvertake = Math.max(1, leader.totalPts - row.totalPts + 1);
+    const combo = formatScenarioCombo(needOvertake, rules);
+    leaderLine = `Needs +${needOvertake} PTS${combo ? ` (${combo})` : ''} to take #1`;
+  }
+
+  let thresholdLine: string | null = null;
+  if (rushTarget > 0) {
+    if (row.championRushWinner) {
+      thresholdLine = '👑 Crowned Champion Rush Winner!';
+    } else if (row.championRushEligible) {
+      thresholdLine = `👑 Match Point Active (${row.totalPts}/${rushTarget} PTS) — Next #1 Booyah wins title`;
+    } else {
+      const needRush = Math.max(1, rushTarget - row.totalPts);
+      const combo = formatScenarioCombo(needRush, rules);
+      thresholdLine = `Needs +${needRush} PTS${combo ? ` (${combo})` : ''} to reach 👑 Champion Rush (${rushTarget} PTS)`;
+    }
+  } else if (rules.qualificationCutoff > 0 && officialStandings.length > 0) {
+    const cutoff = Math.min(rules.qualificationCutoff, officialStandings.length);
+    const cutoffTeam = officialStandings[cutoff - 1];
+    const firstOutside = officialStandings[cutoff];
+    if (row.rank <= cutoff) {
+      if (firstOutside) {
+        const buffer = Math.max(0, row.totalPts - firstOutside.totalPts);
+        thresholdLine =
+          buffer > 0
+            ? `Inside Top ${cutoff} Cutoff (+${buffer} PTS cushion over #${cutoff + 1})`
+            : `On Top ${cutoff} Cutoff bubble (tied with #${cutoff + 1})`;
+      } else {
+        thresholdLine = `Inside Top ${cutoff} Qualification Cutoff`;
+      }
+    } else if (cutoffTeam) {
+      const needQual = Math.max(1, cutoffTeam.totalPts - row.totalPts + 1);
+      const combo = formatScenarioCombo(needQual, rules);
+      thresholdLine = `Needs +${needQual} PTS${combo ? ` (${combo})` : ''} to cross Top ${cutoff} Cutoff`;
+    }
+  }
+
+  return { leaderLine, thresholdLine };
+}
 
 export const StandingsView: React.FC<StandingsViewProps> = ({
   tournament,
@@ -442,7 +553,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
 
         {/* Compact 4-Column Single-Row KPI Strip */}
         <div className="grid grid-cols-4 gap-1.5">
-          <div className="rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
             <div className="text-[10px] font-medium text-slate-400 truncate">
               {tournament.format === 'solo_duo' ? 'Slots' : 'Squads'}
             </div>
@@ -451,7 +562,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
             <div className="text-[10px] font-medium text-slate-400 truncate">
               {isCS ? 'Series' : 'Matches'}
             </div>
@@ -465,7 +576,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
             <div className="text-[10px] font-medium text-slate-400 truncate">
               {isCS ? 'Rounds' : 'Kills'}
             </div>
@@ -474,11 +585,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
             <div className="text-[10px] font-medium text-slate-400 truncate">
               {rushWinner ? 'Champion' : 'Leader'}
             </div>
-            <div className="truncate font-display text-xs font-bold text-amber-400 leading-tight mt-0.5">
+            <div className="tc-cyber-squad-name truncate font-display text-xs font-bold text-amber-400 leading-tight mt-0.5">
               {hasLeader && leader ? leader.team.tag || leader.team.name : 'Pending'}
             </div>
           </div>
@@ -668,7 +779,13 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                 <div
                   key={row.team.id}
                   className={`px-3 py-2.5 space-y-2 ${
-                    row.rank === 1 ? 'bg-amber-500/[0.05]' : ''
+                    row.rank === 1
+                      ? 'tc-rank-row-1 bg-amber-500/[0.05]'
+                      : row.rank === 2
+                        ? 'tc-rank-row-2'
+                        : row.rank === 3
+                          ? 'tc-rank-row-3'
+                          : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 min-w-0">
@@ -693,11 +810,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         logoDataUrl={row.team.logoDataUrl}
                         size="xs"
                       />
-                      <span className="truncate text-xs font-semibold text-slate-100">
+                      <span className="tc-cyber-squad-name truncate text-xs font-semibold text-slate-100">
                         {row.team.name}
                       </span>
                     </div>
-                    <span className="font-mono-num text-sm font-bold text-amber-400 shrink-0">
+                    <span className="tc-score-badge font-mono-num text-sm font-bold text-amber-400 shrink-0">
                       {row.totalPts} pts
                     </span>
                   </div>
@@ -738,7 +855,12 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             {/* Sticky Responsive Column Header */}
             <div className="sticky top-0 z-10 grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] items-center gap-1 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               <div className="font-mono-num">#</div>
-              <div className="truncate">Squad</div>
+              <div className="flex items-center gap-1.5 truncate">
+                <span>Squad</span>
+                <span aria-hidden="true" className="tc-cyber-telemetry">
+                  TBL.01 // LIVE
+                </span>
+              </div>
               <div className="text-right font-mono-num">M</div>
               <div className="text-right font-mono-num">
                 {isCS ? 'W' : 'B'}
@@ -773,7 +895,15 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         }
                         className={`grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] items-center gap-1 px-2.5 py-2 transition-colors hover:bg-white/[0.03] ${
                           !isCS ? 'cursor-pointer' : ''
-                        } ${row.rank === 1 ? 'bg-amber-500/[0.05]' : ''}`}
+                        } ${
+                          row.rank === 1
+                            ? 'tc-rank-row-1 bg-amber-500/[0.05]'
+                            : row.rank === 2
+                              ? 'tc-rank-row-2'
+                              : row.rank === 3
+                                ? 'tc-rank-row-3'
+                                : ''
+                        }`}
                       >
                         {/* Rank + Delta */}
                         <div className="flex flex-col items-start font-mono-num">
@@ -825,7 +955,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1 min-w-0">
-                              <span className="truncate text-xs font-semibold text-slate-100">
+                              <span className="tc-cyber-squad-name truncate text-xs font-semibold text-slate-100">
                                 {row.team.name}
                               </span>
                               {row.championRushWinner ? (
@@ -865,12 +995,35 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                         </div>
 
                         <div className="text-right font-mono-num text-sm font-bold text-slate-50">
-                          {row.totalPts}
+                          <span className="tc-score-badge">{row.totalPts}</span>
                         </div>
                       </div>
 
-                      {isExpanded && !isCS && (
-                        <div className="border-t border-white/[0.04] bg-[#0D111A] px-3 py-2.5 space-y-1.5">
+                      {isExpanded && !isCS && (() => {
+                        const scenario = buildCasterScenario(
+                          row,
+                          standings,
+                          tournament.rules,
+                          rushTarget
+                        );
+                        return (
+                        <div className="border-t border-white/[0.04] bg-[#0D111A] px-3 py-2.5 space-y-2">
+                          {/* Caster Scenario Analyzer Card */}
+                          <div className="tc-caster-scenario-card rounded-lg border border-amber-500/30 bg-gradient-to-r from-[#1a132b] via-[#151226] to-[#17111a] px-2.5 py-2 space-y-1">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                              <Mic className="h-3 w-3 text-amber-400 shrink-0" />
+                              <span>Caster Scenario</span>
+                            </div>
+                            <div className="text-xs font-semibold text-slate-100 leading-snug">
+                              {scenario.leaderLine}
+                            </div>
+                            {scenario.thresholdLine && (
+                              <div className="text-[11px] font-medium text-amber-200/90 leading-snug">
+                                {scenario.thresholdLine}
+                              </div>
+                            )}
+                          </div>
+
                           <div className="text-[11px] font-medium text-slate-400">
                             Match Breakdown · {row.team.name}
                           </div>
@@ -905,7 +1058,8 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                             ))}
                           </div>
                         </div>
-                      )}
+                        );
+                      })()}
 
                       {showCutoffAfter && (
                         <div className="bg-amber-500/[0.08] px-3 py-1 text-center font-mono-num text-[10px] font-semibold tracking-wide text-amber-300">

@@ -73,7 +73,8 @@ service cloud.firestore {
           'presetId', 'killPoints', 'booyahBonus', 'placementPoints', 'qualificationCutoff'
         ])
         && rules.keys().hasOnly([
-          'presetId', 'killPoints', 'booyahBonus', 'placementPoints', 'qualificationCutoff'
+          'presetId', 'killPoints', 'booyahBonus', 'placementPoints', 'qualificationCutoff',
+          'firstBloodEnabled'
         ])
         && rules.presetId is string
         && rules.presetId.size() <= 32
@@ -86,6 +87,7 @@ service cloud.firestore {
         && rules.qualificationCutoff is number
         && rules.qualificationCutoff >= 0
         && rules.qualificationCutoff <= 64
+        && (!('firstBloodEnabled' in rules) || rules.firstBloodEnabled is bool)
         && rules.placementPoints is map;
     }
 

@@ -12,6 +12,8 @@
   html,
   body,
   #root {
+    margin: 0;
+    padding: 0;
     width: 100%;
     max-width: 100%;
     height: 100vh;
@@ -25,8 +27,18 @@
     background-color: #07040c;
     color: #f1f5f9;
     -webkit-text-size-adjust: 100%;
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+  }
+
+  @media (max-width: 767px) {
+    .tc-app-shell {
+      width: 100vw;
+      max-width: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+    }
   }
 
   h1, h2, h3, .font-display {
@@ -49,6 +61,14 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Custom sleek vertical-thumb slider for Obsidian & Purple wizard */
@@ -109,4 +129,1225 @@ html[data-device-tier='compat'] .backdrop-blur-xs {
 .animate-splash-fade-in {
   animation: splashFadeIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Cyber HUD telemetry labels stay completely hidden in all other modes */
+.tc-cyber-telemetry {
+  display: none;
+}
+
+/* ============================================================================
+   BOTTOM NAV FLUID SLIDING PILL & DIRECTIONAL SCREEN CROSS-FADE
+   ============================================================================ */
+.tc-bottom-nav-grid {
+  grid-template-columns: repeat(var(--tc-tab-count, 6), minmax(0, 1fr));
+}
+
+.tc-bottom-pill-track {
+  width: calc(100% / var(--tc-tab-count, 6));
+  transform: translateX(calc(var(--tc-tab-index, 0) * 100%));
+  transition: transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+.tc-bottom-pill-inner {
+  height: 100%;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.16);
+  border-top: 1px solid rgba(245, 158, 11, 0.45);
+  box-shadow:
+    0 6px 18px -4px rgba(245, 158, 11, 0.28),
+    inset 0 1px 0 rgba(254, 243, 199, 0.16);
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    border-radius 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.tc-bottom-tab {
+  transition:
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms ease;
+}
+
+.tc-bottom-tab:active {
+  transform: scale(0.92);
+}
+
+.tc-bottom-tab-icon,
+.tc-bottom-tab-label {
+  transition: color 220ms ease;
+}
+
+@keyframes tcTabIconBounce {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tc-bottom-tab-active .tc-bottom-tab-icon {
+  animation: tcTabIconBounce 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes tcTabEnterForward {
+  0% {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tcTabEnterBackward {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tc-tab-enter-forward {
+  animation: tcTabEnterForward 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tc-tab-enter-backward {
+  animation: tcTabEnterBackward 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-bottom-pill-track {
+    transition: none;
+  }
+  .tc-bottom-tab:active {
+    transform: none;
+  }
+  .tc-bottom-tab-active .tc-bottom-tab-icon,
+  .tc-tab-enter-forward,
+  .tc-tab-enter-backward {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   UI MODES (Battery Saver default remains 100% untouched above)
+   ============================================================================ */
+
+/* 2. AMBIENT / LIQUID MODE — Deep obsidian-indigo canvas, warm amber-orange light beam
+   & royal violet aurora waves, translucent frosted glass cards, floating nav pills,
+   blue-to-amber Sync glass button, and brushed metallic gold/silver/bronze podium strips */
+@keyframes tcLiquidBlobAmber {
+  0% {
+    transform: translate3d(-10%, -8%, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(14%, 10%, 0) scale(1.14) rotate(28deg);
+  }
+  100% {
+    transform: translate3d(4%, 18%, 0) scale(0.96) rotate(56deg);
+  }
+}
+
+@keyframes tcLiquidBlobOrange {
+  0% {
+    transform: translate3d(8%, -10%, 0) scale(1.04) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-12%, 12%, 0) scale(0.94) rotate(-32deg);
+  }
+  100% {
+    transform: translate3d(-4%, -2%, 0) scale(1.12) rotate(-64deg);
+  }
+}
+
+@keyframes tcLiquidBlobViolet {
+  0% {
+    transform: translate3d(8%, 8%, 0) scale(1.06) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-16%, -10%, 0) scale(1.18) rotate(36deg);
+  }
+  100% {
+    transform: translate3d(12%, -4%, 0) scale(0.96) rotate(72deg);
+  }
+}
+
+@keyframes tcLiquidBlobCyan {
+  0% {
+    transform: translate3d(-12%, 12%, 0) scale(0.96) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(14%, -12%, 0) scale(1.12) rotate(-28deg);
+  }
+  100% {
+    transform: translate3d(4%, 6%, 0) scale(1.02) rotate(-52deg);
+  }
+}
+
+html[data-ui-mode='liquid'],
+html[data-ui-mode='liquid'] body,
+html[data-ui-mode='liquid'] #root,
+html[data-ui-mode='liquid'] .tc-app-shell {
+  background-color: transparent;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(135deg, #120c14 0%, #090b15 52%, #070810 100%);
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-canvas::before {
+  content: '';
+  position: absolute;
+  inset: -15%;
+  background:
+    linear-gradient(
+      128deg,
+      rgba(245, 158, 11, 0.34) 0%,
+      rgba(217, 119, 6, 0.16) 24%,
+      rgba(124, 58, 237, 0.08) 46%,
+      transparent 66%
+    ),
+    radial-gradient(
+      circle at 88% 24%,
+      rgba(109, 40, 217, 0.38) 0%,
+      rgba(79, 70, 229, 0.14) 38%,
+      transparent 65%
+    );
+  filter: blur(42px);
+  pointer-events: none;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(82px);
+  will-change: transform;
+  pointer-events: none;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-orb-amber {
+  top: -16%;
+  left: -14%;
+  width: 26rem;
+  height: 26rem;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.56) 0%, rgba(217, 119, 6, 0.2) 55%, transparent 78%);
+  animation: tcLiquidBlobAmber 18s ease-in-out infinite alternate;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-orb-orange {
+  top: 6%;
+  left: 10%;
+  width: 22rem;
+  height: 22rem;
+  background: radial-gradient(circle, rgba(234, 88, 12, 0.44) 0%, rgba(234, 88, 12, 0.12) 56%, transparent 78%);
+  animation: tcLiquidBlobOrange 21s ease-in-out infinite alternate;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-orb-violet {
+  top: 8%;
+  right: -14%;
+  width: 26rem;
+  height: 26rem;
+  background: radial-gradient(circle, rgba(109, 40, 217, 0.62) 0%, rgba(79, 70, 229, 0.22) 58%, transparent 78%);
+  animation: tcLiquidBlobViolet 22s ease-in-out infinite alternate;
+}
+
+html[data-ui-mode='liquid'] .tc-liquid-orb-cyan {
+  bottom: -14%;
+  left: -12%;
+  width: 25rem;
+  height: 25rem;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.34) 0%, rgba(124, 58, 237, 0.16) 56%, transparent 78%);
+  animation: tcLiquidBlobCyan 16s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-mode='liquid'] .tc-liquid-orb {
+    animation: none;
+  }
+}
+
+html[data-ui-mode='liquid'] .bg-\[\#121722\],
+html[data-ui-mode='liquid'] .bg-\[\#161924\],
+html[data-ui-mode='liquid'] .bg-\[\#0f111a\],
+html[data-ui-mode='liquid'] .tc-cyber-stat {
+  background-color: rgba(16, 19, 30, 0.48);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-top-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 26px rgba(2, 4, 12, 0.38);
+}
+
+html[data-ui-mode='liquid'] .tc-discord-sync-bar {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0.125rem 0;
+}
+
+html[data-ui-mode='liquid'] .tc-sync-now-btn {
+  background: linear-gradient(96deg, #3b82f6 0%, #6366f1 42%, #f59e0b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 4px 16px rgba(99, 102, 241, 0.28);
+}
+
+html[data-ui-mode='liquid'] .bg-\[\#0B0E14\],
+html[data-ui-mode='liquid'] .bg-\[\#0b0e14\],
+html[data-ui-mode='liquid'] .bg-\[\#0D111A\] {
+  background-color: rgba(15, 18, 28, 0.52);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  backdrop-filter: blur(20px) saturate(155%);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+html[data-ui-mode='liquid'] .bg-\[\#0F131C\],
+html[data-ui-mode='liquid'] .tc-sidebar-panel {
+  background-color: rgba(14, 17, 27, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+}
+
+html[data-ui-mode='liquid'] .tc-header {
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  background-color: rgba(16, 19, 30, 0.48);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 30px rgba(3, 5, 14, 0.45);
+}
+
+html[data-ui-mode='liquid'] .tc-bottom-nav {
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  background-color: rgba(16, 19, 30, 0.54);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+  padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 -8px 28px rgba(2, 4, 12, 0.48);
+}
+
+html[data-ui-mode='liquid'] .tc-nav-active {
+  background: radial-gradient(
+    circle at 50% 25%,
+    rgba(251, 191, 36, 0.28),
+    rgba(245, 158, 11, 0.12) 72%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow:
+    0 0 18px rgba(245, 158, 11, 0.3),
+    inset 0 1px 0 rgba(254, 243, 199, 0.28);
+}
+
+html[data-ui-mode='liquid'] .tc-bottom-pill-inner {
+  border-radius: 14px;
+  background: radial-gradient(
+    circle at 50% 20%,
+    rgba(251, 191, 36, 0.24),
+    rgba(245, 158, 11, 0.11) 75%
+  );
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-top: 1px solid rgba(251, 191, 36, 0.62);
+  box-shadow:
+    0 8px 22px -4px rgba(245, 158, 11, 0.34),
+    inset 0 1px 0 rgba(254, 243, 199, 0.26);
+}
+
+html[data-ui-mode='liquid'] .tc-rank-row-1,
+html[data-ui-mode='liquid'] .tc-rank-row-2,
+html[data-ui-mode='liquid'] .tc-rank-row-3 {
+  position: relative;
+  margin: 3px 5px;
+  border-radius: 10px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+
+html[data-ui-mode='liquid'] .tc-rank-row-1 .text-slate-500,
+html[data-ui-mode='liquid'] .tc-rank-row-2 .text-slate-500,
+html[data-ui-mode='liquid'] .tc-rank-row-3 .text-slate-500,
+html[data-ui-mode='liquid'] .tc-rank-row-1 .text-slate-400,
+html[data-ui-mode='liquid'] .tc-rank-row-2 .text-slate-400,
+html[data-ui-mode='liquid'] .tc-rank-row-3 .text-slate-400 {
+  color: rgba(248, 250, 252, 0.84);
+}
+
+html[data-ui-mode='liquid'] .tc-rank-row-1 {
+  background:
+    linear-gradient(
+      106deg,
+      rgba(120, 72, 10, 0.56) 0%,
+      rgba(217, 154, 18, 0.62) 22%,
+      rgba(254, 240, 138, 0.68) 38%,
+      rgba(180, 118, 12, 0.56) 54%,
+      rgba(253, 224, 71, 0.58) 72%,
+      rgba(120, 72, 10, 0.54) 100%
+    );
+  border: 1px solid rgba(253, 224, 71, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 249, 195, 0.6),
+    inset 0 -1px 0 rgba(245, 158, 11, 0.35),
+    0 4px 14px rgba(180, 115, 12, 0.25);
+}
+
+html[data-ui-mode='liquid'] .tc-rank-row-2 {
+  background:
+    linear-gradient(
+      106deg,
+      rgba(71, 85, 105, 0.56) 0%,
+      rgba(148, 163, 184, 0.58) 22%,
+      rgba(241, 245, 249, 0.66) 38%,
+      rgba(100, 116, 139, 0.54) 55%,
+      rgba(226, 232, 240, 0.58) 72%,
+      rgba(71, 85, 105, 0.56) 100%
+    );
+  border: 1px solid rgba(226, 232, 240, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.3),
+    0 4px 12px rgba(15, 23, 42, 0.28);
+}
+
+html[data-ui-mode='liquid'] .tc-rank-row-3 {
+  background:
+    linear-gradient(
+      106deg,
+      rgba(102, 42, 18, 0.58) 0%,
+      rgba(194, 98, 42, 0.6) 22%,
+      rgba(253, 186, 116, 0.64) 38%,
+      rgba(154, 62, 22, 0.56) 55%,
+      rgba(254, 215, 170, 0.56) 72%,
+      rgba(102, 42, 18, 0.56) 100%
+    );
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 215, 170, 0.5),
+    inset 0 -1px 0 rgba(194, 65, 12, 0.32),
+    0 4px 12px rgba(124, 45, 18, 0.28);
+}
+
+/* 3. CYBER HUD — Pro esports broadcast command deck: Orbitron & JetBrains Mono,
+   faint cyan tactical grid, glowing #00F0FF & #FFB800 L-shaped corner brackets,
+   angled cuts on stat boxes and top rows, uppercase telemetry labels */
+html[data-ui-mode='cyber'] body {
+  background-color: #050914;
+}
+
+html[data-ui-mode='cyber'] h1,
+html[data-ui-mode='cyber'] h2,
+html[data-ui-mode='cyber'] h3,
+html[data-ui-mode='cyber'] .font-display,
+html[data-ui-mode='cyber'] .tc-cyber-squad-name {
+  font-family: 'Orbitron', var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+html[data-ui-mode='cyber'] .font-mono-num,
+html[data-ui-mode='cyber'] .tc-score-badge,
+html[data-ui-mode='cyber'] .tc-cyber-telemetry {
+  font-family: 'JetBrains Mono', var(--font-mono);
+}
+
+html[data-ui-mode='cyber'] .tc-cyber-telemetry {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.38rem;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  background: rgba(0, 240, 255, 0.08);
+  color: #00f0ff;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.5);
+}
+
+html[data-ui-mode='cyber'] .tc-app-shell {
+  background-color: #050914;
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border-color: rgba(0, 240, 255, 0.32);
+}
+
+html[data-ui-mode='cyber'] .tc-header {
+  background-color: rgba(7, 12, 26, 0.96);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.38);
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 184, 0, 0.28),
+    0 4px 18px rgba(0, 240, 255, 0.1);
+}
+
+html[data-ui-mode='cyber'] .tc-bottom-nav {
+  background-color: rgba(7, 12, 26, 0.96);
+  border-top: 1px solid rgba(0, 240, 255, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 184, 0, 0.24),
+    0 -4px 18px rgba(0, 240, 255, 0.1);
+}
+
+html[data-ui-mode='cyber'] .tc-sidebar-panel {
+  background-color: #070c1a;
+  border-right: 1px solid rgba(0, 240, 255, 0.38);
+  box-shadow: 0 0 28px rgba(0, 240, 255, 0.16);
+}
+
+html[data-ui-mode='cyber'] .bg-\[\#121722\],
+html[data-ui-mode='cyber'] .bg-\[\#161924\],
+html[data-ui-mode='cyber'] .bg-\[\#0f111a\] {
+  background-color: rgba(11, 18, 36, 0.92);
+  border-color: rgba(0, 240, 255, 0.28);
+  border-radius: 0.35rem;
+  box-shadow:
+    inset 0 1px 0 rgba(0, 240, 255, 0.18),
+    0 0 12px rgba(0, 240, 255, 0.06);
+}
+
+html[data-ui-mode='cyber'] .bg-\[\#0B0E14\],
+html[data-ui-mode='cyber'] .bg-\[\#0b0e14\],
+html[data-ui-mode='cyber'] .bg-\[\#0D111A\],
+html[data-ui-mode='cyber'] .bg-\[\#0F131C\] {
+  background-color: #080d1c;
+  border-color: rgba(0, 240, 255, 0.22);
+  border-radius: 0.3rem;
+}
+
+html[data-ui-mode='cyber'] .tc-cyber-stat,
+html[data-ui-mode='cyber'] .tc-rank-row-1,
+html[data-ui-mode='cyber'] .tc-rank-row-2,
+html[data-ui-mode='cyber'] .tc-rank-row-3 {
+  position: relative;
+}
+
+html[data-ui-mode='cyber'] .tc-cyber-stat {
+  border-radius: 2px;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}
+
+html[data-ui-mode='cyber'] .tc-rank-row-1,
+html[data-ui-mode='cyber'] .tc-rank-row-2,
+html[data-ui-mode='cyber'] .tc-rank-row-3 {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% 100%,
+    0 100%
+  );
+}
+
+html[data-ui-mode='cyber'] .tc-cyber-stat::before,
+html[data-ui-mode='cyber'] .tc-rank-row-1::before,
+html[data-ui-mode='cyber'] .tc-rank-row-2::before,
+html[data-ui-mode='cyber'] .tc-rank-row-3::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-top: 1.5px solid #00f0ff;
+  border-left: 1.5px solid #00f0ff;
+  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.75));
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ui-mode='cyber'] .tc-cyber-stat::after,
+html[data-ui-mode='cyber'] .tc-rank-row-1::after,
+html[data-ui-mode='cyber'] .tc-rank-row-2::after,
+html[data-ui-mode='cyber'] .tc-rank-row-3::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-bottom: 1.5px solid #ffb800;
+  border-right: 1.5px solid #ffb800;
+  filter: drop-shadow(0 0 4px rgba(255, 184, 0, 0.7));
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ui-mode='cyber'] .tc-nav-active {
+  background-color: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(255, 184, 0, 0.6);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.24);
+}
+
+html[data-ui-mode='cyber'] .tc-bottom-pill-inner {
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.36);
+  border-top: 1.5px solid #ffb800;
+  box-shadow:
+    0 6px 16px -4px rgba(0, 240, 255, 0.34),
+    inset 0 1px 0 rgba(255, 184, 0, 0.3);
+}
+
+html[data-ui-mode='cyber'] .tc-score-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.45rem;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(255, 184, 0, 0.65);
+  background: rgba(255, 184, 0, 0.14);
+  color: #fde68a;
+  text-shadow: 0 0 8px rgba(255, 184, 0, 0.6);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.18);
+}
+
+html[data-ui-mode='cyber'] .tc-rank-row-1 {
+  background: linear-gradient(90deg, rgba(255, 184, 0, 0.16), rgba(0, 240, 255, 0.07));
+}
+
+html[data-ui-mode='cyber'] .tc-rank-row-2 {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.09), rgba(148, 163, 184, 0.04));
+}
+
+html[data-ui-mode='cyber'] .tc-rank-row-3 {
+  background: linear-gradient(90deg, rgba(255, 184, 0, 0.09), rgba(0, 240, 255, 0.04));
+}
+
+/* 4. AMOLED BLACK — Pure #000000 canvas, flat #08090C cards, #1C1F26 outlines,
+   zero gradients, zero shadows */
+html[data-ui-mode='amoled'] body,
+html[data-ui-mode='amoled'] .tc-app-shell,
+html[data-ui-mode='amoled'] .tc-header,
+html[data-ui-mode='amoled'] .tc-bottom-nav,
+html[data-ui-mode='amoled'] .tc-sidebar-panel,
+html[data-ui-mode='amoled'] .bg-\[\#07040c\],
+html[data-ui-mode='amoled'] .bg-\[\#0B0E14\],
+html[data-ui-mode='amoled'] .bg-\[\#0b0e14\],
+html[data-ui-mode='amoled'] .bg-\[\#0D111A\],
+html[data-ui-mode='amoled'] .bg-\[\#0F131C\] {
+  background-color: #000000;
+}
+
+html[data-ui-mode='amoled'] .bg-\[\#121722\],
+html[data-ui-mode='amoled'] .bg-\[\#161924\],
+html[data-ui-mode='amoled'] .bg-\[\#0f111a\],
+html[data-ui-mode='amoled'] .bg-\[\#120b20\],
+html[data-ui-mode='amoled'] .bg-\[\#130c22\],
+html[data-ui-mode='amoled'] .bg-\[\#170d26\],
+html[data-ui-mode='amoled'] .tc-wiped-card {
+  background-color: #08090c;
+}
+
+html[data-ui-mode='amoled'] *:not([data-poster-preserve='true']):not([data-poster-preserve='true'] *):not([data-alive-3d='true']):not([data-alive-3d='true'] *) {
+  background-image: none;
+  box-shadow: none;
+  text-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-ui-mode='amoled'] .border-white\/\[0\.08\],
+html[data-ui-mode='amoled'] .border-white\/10,
+html[data-ui-mode='amoled'] .border-white\/15,
+html[data-ui-mode='amoled'] .border-white\/\[0\.06\],
+html[data-ui-mode='amoled'] .border-white\/\[0\.05\],
+html[data-ui-mode='amoled'] .border-\[\#2d1b4e\],
+html[data-ui-mode='amoled'] .border-\[\#2d1b4e\]\/60 {
+  border-color: #1c1f26;
+}
+
+html[data-ui-mode='amoled'] .divide-white\/\[0\.06\] > :not(:last-child) {
+  border-color: #1c1f26;
+}
+
+html[data-ui-mode='amoled'] .tc-bottom-pill-inner {
+  border-radius: 14px;
+  background-color: rgba(245, 158, 11, 0.14);
+  border: 1px solid #1c1f26;
+  border-top: 1px solid rgba(245, 158, 11, 0.55);
+}
+
+/* 5. DAYLIGHT — Soft cool-gray #F3F5F8 canvas, crisp #FFFFFF cards,
+   dark slate text, rich burnt-amber badges */
+html[data-ui-mode='daylight'] body,
+html[data-ui-mode='daylight'] .tc-app-shell,
+html[data-ui-mode='daylight'] .bg-\[\#07040c\] {
+  background-color: #f3f5f8;
+  color: #0f172a;
+}
+
+html[data-ui-mode='daylight'] .tc-app-shell {
+  border-color: #d5dde7;
+}
+
+html[data-ui-mode='daylight'] .bg-\[\#121722\],
+html[data-ui-mode='daylight'] .bg-\[\#161924\],
+html[data-ui-mode='daylight'] .bg-\[\#0F131C\],
+html[data-ui-mode='daylight'] .bg-\[\#0f111a\],
+html[data-ui-mode='daylight'] .bg-\[\#120b20\],
+html[data-ui-mode='daylight'] .bg-\[\#130c22\],
+html[data-ui-mode='daylight'] .bg-\[\#170d26\],
+html[data-ui-mode='daylight'] .tc-header,
+html[data-ui-mode='daylight'] .tc-bottom-nav,
+html[data-ui-mode='daylight'] .tc-sidebar-panel {
+  background-color: #ffffff;
+}
+
+html[data-ui-mode='daylight'] .bg-\[\#0B0E14\],
+html[data-ui-mode='daylight'] .bg-\[\#0b0e14\],
+html[data-ui-mode='daylight'] .bg-\[\#0D111A\] {
+  background-color: #f1f5f9;
+}
+
+html[data-ui-mode='daylight'] .bg-white\/\[0\.02\],
+html[data-ui-mode='daylight'] .bg-white\/\[0\.03\],
+html[data-ui-mode='daylight'] .bg-white\/\[0\.04\],
+html[data-ui-mode='daylight'] .bg-white\/\[0\.05\],
+html[data-ui-mode='daylight'] .bg-white\/\[0\.06\] {
+  background-color: #eef2f6;
+}
+
+html[data-ui-mode='daylight'] .border-white\/\[0\.08\],
+html[data-ui-mode='daylight'] .border-white\/10,
+html[data-ui-mode='daylight'] .border-white\/15,
+html[data-ui-mode='daylight'] .border-white\/20,
+html[data-ui-mode='daylight'] .border-white\/25,
+html[data-ui-mode='daylight'] .border-white\/\[0\.06\],
+html[data-ui-mode='daylight'] .border-white\/\[0\.05\],
+html[data-ui-mode='daylight'] .border-white\/\[0\.04\],
+html[data-ui-mode='daylight'] .border-\[\#2d1b4e\],
+html[data-ui-mode='daylight'] .border-\[\#2d1b4e\]\/60 {
+  border-color: #d5dde7;
+}
+
+html[data-ui-mode='daylight'] .divide-white\/\[0\.06\] > :not(:last-child) {
+  border-color: #e2e8f0;
+}
+
+html[data-ui-mode='daylight'] .text-slate-50,
+html[data-ui-mode='daylight'] .text-slate-100 {
+  color: #0f172a;
+}
+
+html[data-ui-mode='daylight'] .text-slate-200 {
+  color: #1e293b;
+}
+
+html[data-ui-mode='daylight'] .text-slate-300 {
+  color: #334155;
+}
+
+html[data-ui-mode='daylight'] .text-slate-400 {
+  color: #475569;
+}
+
+html[data-ui-mode='daylight'] .text-slate-500,
+html[data-ui-mode='daylight'] .text-slate-600 {
+  color: #64748b;
+}
+
+html[data-ui-mode='daylight'] .placeholder\:text-slate-500::placeholder,
+html[data-ui-mode='daylight'] .placeholder\:text-slate-600::placeholder {
+  color: #94a3b8;
+}
+
+/* Preserve white text on solid accent buttons; convert text-white on light-converted inputs */
+html[data-ui-mode='daylight'] input.text-white,
+html[data-ui-mode='daylight'] textarea.text-white,
+html[data-ui-mode='daylight'] select.text-white,
+html[data-ui-mode='daylight'] button.bg-\[\#161924\].text-white,
+html[data-ui-mode='daylight'] button.bg-\[\#0b0e14\].text-white {
+  color: #0f172a;
+}
+
+html[data-ui-mode='daylight'] .bg-\[\#5865F2\] {
+  color: #ffffff;
+}
+
+/* Rich burnt-amber accents & badges for Daylight readability */
+html[data-ui-mode='daylight'] .text-amber-200,
+html[data-ui-mode='daylight'] .text-amber-300,
+html[data-ui-mode='daylight'] .text-amber-400 {
+  color: #b45309;
+}
+
+html[data-ui-mode='daylight'] .bg-amber-500\/10,
+html[data-ui-mode='daylight'] .bg-amber-500\/12,
+html[data-ui-mode='daylight'] .bg-amber-500\/15,
+html[data-ui-mode='daylight'] .bg-amber-500\/20,
+html[data-ui-mode='daylight'] .bg-amber-500\/\[0\.05\],
+html[data-ui-mode='daylight'] .bg-amber-500\/\[0\.08\],
+html[data-ui-mode='daylight'] .bg-\[\#f59e0b\]\/12,
+html[data-ui-mode='daylight'] .bg-\[\#f59e0b\]\/15,
+html[data-ui-mode='daylight'] .bg-\[\#f59e0b\]\/20 {
+  background-color: rgba(217, 119, 6, 0.13);
+}
+
+html[data-ui-mode='daylight'] .border-amber-500\/25,
+html[data-ui-mode='daylight'] .border-amber-500\/30,
+html[data-ui-mode='daylight'] .border-amber-500\/35,
+html[data-ui-mode='daylight'] .border-amber-500\/40,
+html[data-ui-mode='daylight'] .border-amber-500\/45,
+html[data-ui-mode='daylight'] .border-amber-500\/50,
+html[data-ui-mode='daylight'] .tc-ui-pill-active {
+  border-color: rgba(180, 83, 9, 0.45);
+}
+
+html[data-ui-mode='daylight'] .tc-ui-pill-active,
+html[data-ui-mode='daylight'] .tc-nav-active {
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+html[data-ui-mode='daylight'] .tc-bottom-pill-inner {
+  border-radius: 14px;
+  background: rgba(217, 119, 6, 0.14);
+  border: 1px solid rgba(180, 83, 9, 0.22);
+  border-top: 1.5px solid rgba(180, 83, 9, 0.65);
+  box-shadow:
+    0 6px 14px -4px rgba(217, 119, 6, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+html[data-ui-mode='daylight'] .tc-bottom-tab-active {
+  color: #b45309;
+}
+
+html[data-ui-mode='daylight'] .bg-amber-500,
+html[data-ui-mode='daylight'] .bg-\[\#f59e0b\] {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+html[data-ui-mode='daylight'] .bg-amber-500 .text-slate-950,
+html[data-ui-mode='daylight'] .bg-amber-500.text-slate-950,
+html[data-ui-mode='daylight'] .bg-\[\#f59e0b\].text-slate-950 {
+  color: #ffffff;
+}
+
+/* High-contrast semantic badges (Emerald / Rose / Indigo / Purple) in Daylight */
+html[data-ui-mode='daylight'] .text-emerald-200,
+html[data-ui-mode='daylight'] .text-emerald-300,
+html[data-ui-mode='daylight'] .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-ui-mode='daylight'] .text-rose-200,
+html[data-ui-mode='daylight'] .text-rose-300,
+html[data-ui-mode='daylight'] .text-rose-400 {
+  color: #be123c;
+}
+
+html[data-ui-mode='daylight'] .text-\[\#A5AEFF\],
+html[data-ui-mode='daylight'] .text-indigo-200,
+html[data-ui-mode='daylight'] .text-indigo-300 {
+  color: #4338ca;
+}
+
+html[data-ui-mode='daylight'] .text-\[\#d6c2ff\],
+html[data-ui-mode='daylight'] .text-\[\#b594ff\],
+html[data-ui-mode='daylight'] .text-purple-200,
+html[data-ui-mode='daylight'] .text-purple-300 {
+  color: #6d28d9;
+}
+
+/* Keep rank #2/#3 badges readable in Daylight */
+html[data-ui-mode='daylight'] .bg-amber-700\/80.text-amber-100 {
+  background-color: #9a3412;
+  color: #ffedd5;
+}
+
+html[data-ui-mode='daylight'] .bg-gradient-to-r.from-amber-500\/15,
+html[data-ui-mode='daylight'] .bg-gradient-to-r.from-\[\#5865F2\]\/20 {
+  background-image: none;
+  background-color: #f8fafc;
+}
+
+html[data-ui-mode='daylight'] select,
+html[data-ui-mode='daylight'] option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html[data-ui-mode='daylight'] .tc-caster-scenario-card {
+  background-image: none;
+  background-color: #faf5ff;
+  border-color: rgba(180, 83, 9, 0.38);
+}
+
+html[data-ui-mode='daylight'] .tc-wiped-card {
+  background-color: #f8fafc;
+}
+
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-slate-100,
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-slate-200 {
+  color: #f1f5f9;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-slate-300 {
+  color: #cbd5e1;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-slate-400 {
+  color: #94a3b8;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-amber-200 {
+  color: #fde68a;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-amber-300 {
+  color: #fcd34d;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-amber-400 {
+  color: #fbbf24;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-rose-100\/90,
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-rose-200 {
+  color: #fecdd3;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-purple-200 {
+  color: #e9d5ff;
+}
+html[data-ui-mode='daylight'] [data-broadcast-dark='true'] .text-emerald-300 {
+  color: #6ee7b7;
+}
+
+/* Protect Poster Studio Canvas Stage & Exported PNG Previews in every UI mode */
+[data-poster-preserve='true'] {
+  background-color: #06030b !important;
+  color: #f1f5f9 !important;
+  filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+img[data-poster-preserve='true'] {
+  background-color: transparent !important;
+  filter: none !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7) !important;
+}
+
+/* ============================================================================
+   SQUAD ALIVE / KNOCKED TRACKER — Floating 3D Volumetric Aura & Tactile Press
+   ============================================================================ */
+.tc-alive-btn {
+  background: transparent;
+  border: 0;
+  transition:
+    transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 200ms ease;
+  will-change: transform;
+}
+
+.tc-alive-btn:active:not(:disabled) {
+  transform: scale(0.88) translateY(1px);
+}
+
+.tc-alive-aura {
+  filter: blur(5px);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+@keyframes tcKnockedAuraPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.tc-alive-state-knocked .tc-alive-aura {
+  animation: tcKnockedAuraPulse 1.55s ease-in-out infinite;
+}
+
+.tc-alive-state-alive .tc-alive-svg {
+  transform: translateY(-1px);
+  transition: filter 200ms ease, transform 180ms ease;
+}
+
+.tc-alive-state-knocked .tc-alive-svg {
+  transform: translateY(-0.5px);
+  transition: filter 200ms ease, transform 180ms ease;
+}
+
+/* Eliminated (All 4 Shapes): Recessed Obsidian Black, Zero Outer Aura */
+.tc-alive-state-eliminated {
+  opacity: 0.84;
+  transform: scale(0.93) translateY(0.5px);
+}
+
+.tc-alive-state-eliminated .tc-alive-svg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.85));
+}
+
+/* Shape 1: Hearts — Alive: Crimson Red (#EF4444) | Knocked: Emerald Green (#22C55E) */
+.tc-alive-shape-heart.tc-alive-state-alive .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(239, 68, 68, 0.58) 0%,
+    rgba(239, 68, 68, 0.22) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-heart.tc-alive-state-alive .tc-alive-svg {
+  filter: drop-shadow(0 0 7px rgba(239, 68, 68, 0.78))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+.tc-alive-shape-heart.tc-alive-state-knocked .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(34, 197, 94, 0.65) 0%,
+    rgba(34, 197, 94, 0.24) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-heart.tc-alive-state-knocked .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.82))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+/* Shape 2: Diamonds — Alive: Electric Sapphire Blue (#3B82F6 / #00E5FF) | Knocked: Royal Violet (#A855F7) */
+.tc-alive-shape-diamond.tc-alive-state-alive .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(0, 229, 255, 0.56) 0%,
+    rgba(59, 130, 246, 0.28) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-diamond.tc-alive-state-alive .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.75))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+.tc-alive-shape-diamond.tc-alive-state-knocked .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(168, 85, 247, 0.68) 0%,
+    rgba(168, 85, 247, 0.26) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-diamond.tc-alive-state-knocked .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.84))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+/* Shape 3: Shields — Alive: Metallic Polished Silver (#E2E8F0/#94A3B8) | Knocked: Bronze/Warm Brown (#B45309/#92400E) */
+.tc-alive-shape-shield.tc-alive-state-alive .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(226, 232, 240, 0.55) 0%,
+    rgba(148, 163, 184, 0.24) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-shield.tc-alive-state-alive .tc-alive-svg {
+  filter: drop-shadow(0 0 7px rgba(226, 232, 240, 0.72))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.58));
+}
+
+.tc-alive-shape-shield.tc-alive-state-knocked .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(180, 83, 9, 0.68) 0%,
+    rgba(146, 64, 14, 0.28) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-shield.tc-alive-state-knocked .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(217, 119, 6, 0.8))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.58));
+}
+
+/* Shape 4: Helmets — Alive: Vibrant Saffron Orange (#F97316) | Knocked: Neon Magenta Pink (#EC4899) */
+.tc-alive-shape-helmet.tc-alive-state-alive .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(249, 115, 22, 0.6) 0%,
+    rgba(249, 115, 22, 0.25) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-helmet.tc-alive-state-alive .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.78))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+.tc-alive-shape-helmet.tc-alive-state-knocked .tc-alive-aura {
+  background: radial-gradient(
+    circle,
+    rgba(236, 72, 153, 0.68) 0%,
+    rgba(236, 72, 153, 0.26) 55%,
+    transparent 78%
+  );
+}
+.tc-alive-shape-helmet.tc-alive-state-knocked .tc-alive-svg {
+  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.84))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+/* Periodic Glossy Light Sweep Inside SVG Silhouette */
+@keyframes tcAliveSvgSweep {
+  0%,
+  72% {
+    transform: translateX(-8px);
+    opacity: 0;
+  }
+  79% {
+    opacity: 0.45;
+  }
+  92% {
+    transform: translateX(36px);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translateX(36px);
+    opacity: 0;
+  }
+}
+
+.tc-alive-svg-sweep {
+  animation: tcAliveSvgSweep 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-alive-state-knocked .tc-alive-aura,
+  .tc-alive-svg-sweep {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   LIVE 'SQUAD ELIMINATED' 3D BROADCAST ALERT BANNER (4s crimson-gold toast)
+   ============================================================================ */
+@keyframes tcElimBroadcastSlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0) skewX(-10deg) scale(0.92);
+  }
+  10% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(-10deg) scale(1);
+  }
+  88% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(-10deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) skewX(-10deg) scale(0.96);
+  }
+}
+
+@keyframes tcElimSheenSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  55% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.tc-elim-toast-card {
+  background: linear-gradient(
+    135deg,
+    rgba(69, 10, 10, 0.96) 0%,
+    rgba(153, 27, 27, 0.95) 48%,
+    rgba(28, 12, 16, 0.97) 100%
+  );
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  border-top-color: rgba(254, 240, 138, 0.9);
+  border-left-width: 4px;
+  border-left-color: #ef4444;
+  box-shadow:
+    0 0 24px rgba(220, 38, 38, 0.65),
+    0 0 14px rgba(245, 158, 11, 0.45),
+    0 12px 26px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(254, 240, 138, 0.45);
+  transform: skewX(-10deg);
+  animation: tcElimBroadcastSlide 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.tc-elim-toast-unskew {
+  transform: skewX(10deg);
+}
+
+.tc-elim-toast-sheen {
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 224, 71, 0.34) 50%,
+    transparent 100%
+  );
+  animation: tcElimSheenSweep 1.6s ease-out 0.12s 1 forwards;
+}
+
+.tc-elim-skull-badge {
+  background: linear-gradient(145deg, #ef4444 0%, #991b1b 70%, #78350f 100%);
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  box-shadow:
+    0 0 10px rgba(239, 68, 68, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 

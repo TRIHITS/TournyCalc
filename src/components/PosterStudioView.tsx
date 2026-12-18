@@ -22,13 +22,16 @@ import {
   RefreshCw,
   RotateCcw,
   Scissors,
+  Search,
   Share2,
   Shield,
   SlidersHorizontal,
   Sparkles,
   Sticker,
+  Swords,
   Table2,
   Trash2,
+  Tv,
   Type,
   Undo2,
   Unlock,
@@ -54,6 +57,8 @@ import {
   compressCharacterCutout,
   compressPosterBackground,
   compressPosterLogo,
+  DAG_LOGO_SENTINEL,
+  resolvePosterLogoSrc,
 } from '../utils/imageUtils';
 import {
   downloadDataUrl,
@@ -78,10 +83,12 @@ import {
   STUDIO_BUILTIN_BACKDROPS,
   STUDIO_CANVAS_DIMS,
   STUDIO_FONTS,
+  STUDIO_ILLUSTRATED_BACKDROPS,
   STUDIO_PHOTO_BACKDROPS,
   STUDIO_STARTER_LAYOUTS,
   STUDIO_SWATCH_COLORS,
   STUDIO_TEXT_EFFECTS,
+  STUDIO_THEME_BACKDROPS,
 } from '../utils/posterStudioTemplates';
 import {
   calculateMvpLeaderboard,
@@ -116,6 +123,7 @@ interface PosterStudioViewProps {
   onUpdatePosterOverrides: (overrides: Record<string, PosterOverride>) => void;
   onUpdateTeamLogo: (teamId: string, logoDataUrl: string) => void;
   onResetScoresOnly: () => void;
+  onOpenLiveOverlay?: () => void;
 }
 
 type StudioDockTab = 'add' | 'style' | 'backdrop';
@@ -134,12 +142,16 @@ const BODY_DATA_TYPES = new Set<PosterBlockType>([
   'standings_table',
   'slot_grid',
   'mvp_cards',
+  'booyah_spotlight',
+  'head_to_head',
+  'mvp_showcase',
 ]);
 
 export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
   tournament,
   standings,
   onUpdatePoster,
+  onOpenLiveOverlay,
 }) => {
   const { poster } = tournament;
 
@@ -166,6 +178,10 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
   const [customFonts, setCustomFonts] = useState<CustomFontRecord[]>([]);
   const [shareWithLayout, setShareWithLayout] = useState(true);
   const [templateName, setTemplateName] = useState('');
+  const [bgFilterGroup, setBgFilterGroup] = useState<
+    'all' | 'themes' | 'photo' | 'pro' | 'illustrated'
+  >('all');
+  const [bgSearch, setBgSearch] = useState('');
   const [exporting, setExporting] = useState(false);
   const [previewPngUrl, setPreviewPngUrl] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -338,6 +354,8 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
       skewDeg?: number;
       slotGridPreset?: PosterSlotGridPreset;
       mvpCount?: 3 | 4;
+      vsTeamAId?: string;
+      vsTeamBId?: string;
     }
   ) => {
     const fresh = createPosterBlock(type, currentDoc.aspectRatio, {
@@ -684,11 +702,24 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
     presetId: StarterLayoutPresetId,
     label: string
   ) => {
+    const defaultTeamAId = posterRows[0]?.team.id ?? tournament.teams[0]?.id;
+    const defaultTeamBId =
+      posterRows[1]?.team.id ??
+      tournament.teams.find((t) => t.id !== defaultTeamAId)?.id ??
+      defaultTeamAId;
     const nextBlocks = buildStarterLayoutBlocks(
       presetId,
       currentDoc.aspectRatio,
       poster,
       tournament
+    ).map((b) =>
+      b.type === 'head_to_head'
+        ? {
+            ...b,
+            vsTeamAId: defaultTeamAId,
+            vsTeamBId: defaultTeamBId,
+          }
+        : b
     );
     commitDoc({ ...currentDoc, blocks: nextBlocks }, true);
     setSelectedBlockId(nextBlocks[nextBlocks.length - 1]?.id ?? null);
@@ -823,6 +854,46 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
     showToast(`Saved "${label}" to gallery`);
   };
 
+  const crestLogoSrc = useMemo(
+    () => resolvePosterLogoSrc(poster.posterLogoDataUrl),
+    [poster.posterLogoDataUrl]
+  );
+
+  const effectiveStudioBackdropId = !poster.customBgDataUrl
+    ? poster.backdropId !== undefined
+      ? poster.backdropId
+      : poster.theme
+    : '';
+
+  const allStudioBackdrops = useMemo(
+    () => [
+      ...STUDIO_PHOTO_BACKDROPS,
+      ...STUDIO_THEME_BACKDROPS,
+      ...STUDIO_BUILTIN_BACKDROPS,
+      ...STUDIO_ILLUSTRATED_BACKDROPS,
+    ],
+    []
+  );
+
+  const filteredStudioBackdrops = useMemo(() => {
+    const q = bgSearch.trim().toLowerCase();
+    return allStudioBackdrops.filter((bd) => {
+      if (bgFilterGroup === 'themes' && bd.group !== 'theme') return false;
+      if (bgFilterGroup === 'photo' && bd.group !== 'photo') return false;
+      if (bgFilterGroup === 'pro' && bd.group !== 'pro') return false;
+      if (bgFilterGroup === 'illustrated' && bd.group !== 'illustrated') {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        bd.label.toLowerCase().includes(q) ||
+        bd.id.toLowerCase().includes(q) ||
+        (bd.signatureFrameLabel?.toLowerCase().includes(q) ?? false) ||
+        (bd.category?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [allStudioBackdrops, bgFilterGroup, bgSearch]);
+
   const handleUploadCrest = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -836,6 +907,18 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
         err instanceof Error ? err.message : 'Could not load crest image.'
       );
     }
+  };
+
+  const handleRemoveCrestLogo = () => {
+    commitDoc(latestDocRef.current, false, { posterLogoDataUrl: '' });
+    showToast('Organizer crest logo removed');
+  };
+
+  const handleUseDagCrestLogo = () => {
+    commitDoc(latestDocRef.current, false, {
+      posterLogoDataUrl: DAG_LOGO_SENTINEL,
+    });
+    showToast('D.A.G crest logo applied');
   };
 
   const handleSaveTemplate = () => {
@@ -875,7 +958,12 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
       backdropVignette: tpl.backdropVignette,
     });
     commitDoc(loadedDoc, true, {
-      customBgDataUrl: tpl.customBgDataUrl ?? poster.customBgDataUrl,
+      customBgDataUrl:
+        tpl.customBgDataUrl !== undefined
+          ? tpl.customBgDataUrl
+          : tpl.backdropId
+            ? ''
+            : poster.customBgDataUrl,
       backdropId: tpl.backdropId ?? poster.backdropId,
     });
     setSelectedBlockId(loadedDoc.blocks[0]?.id ?? null);
@@ -1032,6 +1120,19 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
               </>
             )}
           </button>
+
+          {/* Live Stream Overlay HUD Button */}
+          {onOpenLiveOverlay && (
+            <button
+              type="button"
+              onClick={onOpenLiveOverlay}
+              title="Open Live Stream Chroma-Key Overlay"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-purple-400/45 bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-200 hover:bg-purple-500/25 transition-colors whitespace-nowrap"
+            >
+              <Tv className="h-3 w-3" />
+              <span>Overlay</span>
+            </button>
+          )}
 
           {/* Download PNG */}
           <button
@@ -1246,6 +1347,90 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                     </div>
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAddOrReplaceBlock(
+                      'booyah_spotlight',
+                      'Booyah! Team Stats & Skills'
+                    )
+                  }
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-500/45 bg-gradient-to-r from-amber-500/15 via-purple-500/12 to-[#161924] p-2.5 text-left hover:border-amber-400 transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-amber-200">
+                        Booyah! Team Stats &amp; Skills
+                      </div>
+                      <div className="truncate text-[10px] text-slate-300">
+                        FFMIC 4-player Active, 3 Passives, Pet, Loadout &amp; MVP badge
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-300">
+                    NEW
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const teamA = posterRows[0]?.team.id ?? tournament.teams[0]?.id;
+                    const teamB =
+                      posterRows[1]?.team.id ??
+                      tournament.teams.find((t) => t.id !== teamA)?.id ??
+                      teamA;
+                    handleAddOrReplaceBlock(
+                      'head_to_head',
+                      'Head-to-Head Squad VS',
+                      { vsTeamAId: teamA, vsTeamBId: teamB }
+                    );
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-purple-500/45 bg-gradient-to-r from-[#4c1d95]/30 via-[#f59e0b]/15 to-[#ea580c]/20 p-2.5 text-left hover:border-amber-400 transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Swords className="h-4 w-4 shrink-0 text-amber-300" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-amber-200">
+                        Head-to-Head Squad VS
+                      </div>
+                      <div className="truncate text-[10px] text-slate-300">
+                        FFMIC Royal Violet &amp; Gold split-screen Squad A vs Squad B
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-orange-300">
+                    VS
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAddOrReplaceBlock(
+                      'mvp_showcase',
+                      'Tournament MVP Showcase'
+                    )
+                  }
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/45 bg-gradient-to-r from-[#4c1d95]/30 via-[#f59e0b]/20 to-[#161924] p-2.5 text-left hover:border-amber-400 transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Crown className="h-4 w-4 shrink-0 text-amber-300" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-amber-200">
+                        Tournament MVP Showcase
+                      </div>
+                      <div className="truncate text-[10px] text-slate-300">
+                        #1 MVP IGN, role badge, KPM, kill share &amp; character skill combo
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-300">
+                    MVP
+                  </span>
+                </button>
               </div>
 
               {/* Text & Branding Blocks */}
@@ -1759,7 +1944,7 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                       selectedBlock.type === 'week_subtitle' ||
                       selectedBlock.type === 'organizer_crest' ||
                       selectedBlock.type === 'custom_text') && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="space-y-1.5">
                         <input
                           type="text"
                           maxLength={120}
@@ -1768,16 +1953,64 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                             updateSelectedBlock({ text: e.target.value }, false)
                           }
                           placeholder="Enter text..."
-                          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#161924] px-2.5 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+                          className="w-full rounded-lg border border-white/10 bg-[#161924] px-2.5 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
                         />
                         {selectedBlock.type === 'organizer_crest' && (
-                          <button
-                            type="button"
-                            onClick={() => crestInputRef.current?.click()}
-                            className="shrink-0 rounded-lg border border-white/10 bg-[#170d26] px-2.5 py-1.5 text-[11px] font-semibold text-[#b594ff]"
-                          >
-                            Crest Logo
-                          </button>
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/30 bg-[#161924] px-2.5 py-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {crestLogoSrc ? (
+                                <img
+                                  src={crestLogoSrc}
+                                  alt="Organizer crest"
+                                  className="h-7 w-7 shrink-0 rounded-md border border-white/15 bg-[#0b0e14] object-contain p-0.5"
+                                />
+                              ) : (
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-white/25 bg-[#0b0e14] text-[9px] font-bold text-slate-400">
+                                  OFF
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-[11px] font-bold text-slate-100">
+                                  Organizer Crest Logo
+                                </div>
+                                <div className="truncate text-[9px] text-slate-400">
+                                  {crestLogoSrc
+                                    ? 'Visible beside organizer name'
+                                    : 'No logo · text only'}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => crestInputRef.current?.click()}
+                                className="inline-flex items-center gap-1 rounded-lg border border-purple-400/40 bg-[#170d26] px-2 py-1 text-[10px] font-bold text-[#d6c2ff] hover:bg-purple-500/20"
+                              >
+                                <Upload className="h-3 w-3 shrink-0" />
+                                <span>{crestLogoSrc ? 'Change' : 'Upload Logo'}</span>
+                              </button>
+                              {crestLogoSrc && (
+                                <button
+                                  type="button"
+                                  onClick={handleRemoveCrestLogo}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/45 bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/25"
+                                >
+                                  <Trash2 className="h-3 w-3 shrink-0" />
+                                  <span>Remove Logo</span>
+                                </button>
+                              )}
+                              {poster.posterLogoDataUrl !== DAG_LOGO_SENTINEL && (
+                                <button
+                                  type="button"
+                                  onClick={handleUseDagCrestLogo}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25"
+                                >
+                                  <span>Use D.A.G Logo</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         )}
                       </div>
                     )}
@@ -1844,6 +2077,109 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                             Top {cnt}
                           </button>
                         ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(selectedBlock?.type === 'booyah_spotlight' ||
+                    selectedBlock?.type === 'mvp_showcase') && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-[#161924] px-2.5 py-1.5">
+                      <span className="shrink-0 text-[11px] font-medium text-amber-200">
+                        {selectedBlock.type === 'mvp_showcase'
+                          ? 'MVP Source'
+                          : 'Spotlight Squad'}
+                      </span>
+                      <select
+                        value={selectedBlock.teamId ?? ''}
+                        onChange={(e) =>
+                          updateSelectedBlock({
+                            teamId: e.target.value || undefined,
+                          })
+                        }
+                        aria-label={
+                          selectedBlock.type === 'mvp_showcase'
+                            ? 'MVP Source'
+                            : 'Spotlight Squad'
+                        }
+                        className="min-w-0 max-w-[190px] rounded-md border border-white/15 bg-[#0b0e14] px-2 py-1 text-[11px] font-semibold text-slate-100 focus:border-amber-500 focus:outline-none"
+                      >
+                        <option value="">
+                          {selectedBlock.type === 'mvp_showcase'
+                            ? 'Auto: #1 Tournament MVP'
+                            : 'Auto: Latest Booyah! / #1 Team'}
+                        </option>
+                        {tournament.teams.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            #{String(t.slot).padStart(2, '0')} {t.tag ? `[${t.tag}] ` : ''}
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {selectedBlock?.type === 'head_to_head' && (
+                    <div className="rounded-xl border border-purple-500/40 bg-[#161924] p-2.5 space-y-2">
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        <Swords className="h-3.5 w-3.5 text-amber-400" />
+                        <span>Head-to-Head Squad Comparison</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-1">
+                          <span className="block text-[10px] font-bold text-purple-300">
+                            Squad A (Violet/Gold)
+                          </span>
+                          <select
+                            aria-label="Squad A"
+                            value={
+                              selectedBlock.vsTeamAId ??
+                              posterRows[0]?.team.id ??
+                              tournament.teams[0]?.id ??
+                              ''
+                            }
+                            onChange={(e) =>
+                              updateSelectedBlock({
+                                vsTeamAId: e.target.value || undefined,
+                              })
+                            }
+                            className="w-full rounded-md border border-purple-400/35 bg-[#0b0e14] px-2 py-1.5 text-[11px] font-semibold text-slate-100 focus:border-amber-500 focus:outline-none"
+                          >
+                            {tournament.teams.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                #{String(t.slot).padStart(2, '0')} {t.tag ? `[${t.tag}] ` : ''}
+                                {t.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="block text-[10px] font-bold text-orange-300">
+                            Squad B (Saffron/Gold)
+                          </span>
+                          <select
+                            aria-label="Squad B"
+                            value={
+                              selectedBlock.vsTeamBId ??
+                              posterRows[1]?.team.id ??
+                              tournament.teams[1]?.id ??
+                              tournament.teams[0]?.id ??
+                              ''
+                            }
+                            onChange={(e) =>
+                              updateSelectedBlock({
+                                vsTeamBId: e.target.value || undefined,
+                              })
+                            }
+                            className="w-full rounded-md border border-orange-400/35 bg-[#0b0e14] px-2 py-1.5 text-[11px] font-semibold text-slate-100 focus:border-orange-500 focus:outline-none"
+                          >
+                            {tournament.teams.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                #{String(t.slot).padStart(2, '0')} {t.tag ? `[${t.tag}] ` : ''}
+                                {t.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
                     </div>
                   )}
@@ -2299,16 +2635,37 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                 </button>
               </div>
 
-              {/* Organizer Crest + Clear Custom Backdrop */}
-              <div className="flex items-center gap-2">
+              {/* Organizer Crest + Remove Logo + Clear Custom Backdrop */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => crestInputRef.current?.click()}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-purple-500/45 bg-[#170d26] py-1.5 px-2 text-[11px] font-bold text-[#d6c2ff] hover:bg-purple-500/20"
+                  className="flex min-w-[130px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-purple-500/45 bg-[#170d26] py-1.5 px-2 text-[11px] font-bold text-[#d6c2ff] hover:bg-purple-500/20"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Organizer Crest</span>
+                  <span className="truncate">
+                    {crestLogoSrc ? 'Change Crest Logo' : 'Upload Crest Logo'}
+                  </span>
                 </button>
+                {crestLogoSrc && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveCrestLogo}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-rose-500/45 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    <Trash2 className="h-3 w-3 shrink-0" />
+                    <span>Remove Logo</span>
+                  </button>
+                )}
+                {poster.posterLogoDataUrl !== DAG_LOGO_SENTINEL && (
+                  <button
+                    type="button"
+                    onClick={handleUseDagCrestLogo}
+                    className="shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+                  >
+                    Use D.A.G
+                  </button>
+                )}
                 {poster.customBgDataUrl && (
                   <button
                     type="button"
@@ -2425,90 +2782,142 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                 )}
               </div>
 
-              {/* Esports Photo Backdrops (15 Scenes) */}
-              <div className="rounded-xl border border-white/10 bg-[#161924] p-2 space-y-1.5">
+              {/* Complete Studio Backgrounds Catalog (150 Scenes & Themes) */}
+              <div className="rounded-xl border border-white/10 bg-[#161924] p-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                    Photo Studio Backdrops ({STUDIO_PHOTO_BACKDROPS.length} Scenes)
+                    All Studio Backgrounds ({allStudioBackdrops.length})
                   </span>
-                  <span className="text-[9px] text-slate-400">
-                    Tap to apply
+                  <span className="font-mono-num text-[9px] text-slate-400">
+                    {filteredStudioBackdrops.length} shown
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
-                  {STUDIO_PHOTO_BACKDROPS.map((bd) => {
-                    const active =
-                      !poster.customBgDataUrl && poster.backdropId === bd.id;
+
+                {/* Search Box */}
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={bgSearch}
+                    onChange={(e) => setBgSearch(e.target.value)}
+                    placeholder="Search Inferno, Alpine, Trophy, Samurai, Cyber, Photo..."
+                    className="w-full rounded-lg border border-white/10 bg-[#0b0e14] py-1.5 pr-7 pl-8 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                  />
+                  {bgSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setBgSearch('')}
+                      aria-label="Clear background search"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-white"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Group Filter Strip */}
+                <div className="flex gap-1 overflow-x-auto pb-0.5 no-scrollbar">
+                  {(
+                    [
+                      { id: 'all', label: `All (${allStudioBackdrops.length})` },
+                      {
+                        id: 'themes',
+                        label: `Themes (${STUDIO_THEME_BACKDROPS.length})`,
+                      },
+                      {
+                        id: 'photo',
+                        label: `Photo (${STUDIO_PHOTO_BACKDROPS.length})`,
+                      },
+                      {
+                        id: 'pro',
+                        label: `Pro SVG (${STUDIO_BUILTIN_BACKDROPS.length})`,
+                      },
+                      {
+                        id: 'illustrated',
+                        label: `3D & Art (${STUDIO_ILLUSTRATED_BACKDROPS.length})`,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const active = bgFilterGroup === tab.id;
                     return (
                       <button
-                        key={bd.id}
+                        key={tab.id}
                         type="button"
-                        onClick={() => handleSelectBuiltInBackdrop(bd)}
-                        className={`group relative overflow-hidden rounded-lg border text-left transition-all ${
+                        onClick={() => setBgFilterGroup(tab.id)}
+                        className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-bold whitespace-nowrap transition-colors ${
                           active
-                            ? 'border-[#f59e0b] ring-1 ring-[#f59e0b]/60'
-                            : 'border-white/10 bg-[#0b0e14] hover:border-white/30'
+                            ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-amber-300'
+                            : 'border-white/10 bg-[#0b0e14] text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        <img
-                          src={bd.dataUrl}
-                          alt={bd.label}
-                          loading="lazy"
-                          className="h-14 w-full object-cover transition-transform group-hover:scale-105"
-                        />
-                        <div className="bg-gradient-to-t from-black/90 via-black/65 to-transparent px-1.5 py-1">
-                          <span
-                            className={`block truncate text-[9px] font-bold leading-tight ${
-                              active ? 'text-amber-300' : 'text-slate-100'
-                            }`}
-                          >
-                            {bd.label}
-                          </span>
-                        </div>
+                        {tab.label}
                       </button>
                     );
                   })}
                 </div>
+
+                {filteredStudioBackdrops.length === 0 ? (
+                  <div className="rounded-lg border border-white/[0.06] bg-[#0b0e14] py-4 text-center text-[11px] text-slate-400">
+                    No backgrounds matched "{bgSearch}".
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+                    {filteredStudioBackdrops.map((bd) => {
+                      const active = effectiveStudioBackdropId === bd.id;
+                      const badge =
+                        bd.group === 'photo'
+                          ? 'PHOTO'
+                          : bd.group === 'pro'
+                            ? 'PRO'
+                            : bd.is3D
+                              ? '3D'
+                              : bd.group === 'illustrated'
+                                ? 'ART'
+                                : bd.category === 'classic'
+                                  ? 'CLASSIC'
+                                  : 'THEME';
+                      return (
+                        <button
+                          key={bd.id}
+                          type="button"
+                          onClick={() => handleSelectBuiltInBackdrop(bd)}
+                          className={`group relative overflow-hidden rounded-lg border text-left transition-all ${
+                            active
+                              ? 'border-[#f59e0b] ring-1 ring-[#f59e0b]/60'
+                              : 'border-white/10 bg-[#0b0e14] hover:border-white/30'
+                          }`}
+                        >
+                          <div className="relative h-12 w-full overflow-hidden">
+                            <img
+                              src={bd.dataUrl}
+                              alt={bd.label}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            />
+                            <span className="absolute top-1 right-1 rounded bg-black/70 px-1 py-0.5 font-mono-num text-[7px] font-bold tracking-wide text-slate-200">
+                              {badge}
+                            </span>
+                          </div>
+                          <div className="bg-gradient-to-t from-black/95 via-black/75 to-black/40 px-1.5 py-1">
+                            <span
+                              className={`block truncate text-[9px] font-bold leading-tight ${
+                                active ? 'text-amber-300' : 'text-slate-100'
+                              }`}
+                            >
+                              {bd.label}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Built-In Backdrops (8 Pro Scenes) */}
-              <div className="rounded-xl border border-white/10 bg-[#161924] p-2 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                  Built-In Backdrops (8 Pro Scenes)
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
-                  {STUDIO_BUILTIN_BACKDROPS.map((bd) => {
-                    const active =
-                      !poster.customBgDataUrl && poster.backdropId === bd.id;
-                    return (
-                      <button
-                        key={bd.id}
-                        type="button"
-                        onClick={() => handleSelectBuiltInBackdrop(bd)}
-                        className={`flex items-center gap-2 rounded-lg border p-1.5 text-left transition-colors ${
-                          active
-                            ? 'border-[#f59e0b] bg-[#f59e0b]/15 text-amber-200'
-                            : 'border-white/10 bg-[#0b0e14] text-slate-200 hover:border-white/25'
-                        }`}
-                      >
-                        <img
-                          src={bd.dataUrl}
-                          alt=""
-                          className="h-7 w-7 shrink-0 rounded object-cover border border-white/15"
-                        />
-                        <span className="line-clamp-2 text-[10px] font-semibold leading-tight">
-                          {bd.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* One-Tap Starter Layouts (6 Presets) */}
+              {/* One-Tap Starter Layouts */}
               <div className="rounded-xl border border-white/10 bg-[#161924] p-2 space-y-1.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#b594ff]">
-                  One-Tap Starter Layouts (6 Presets)
+                  One-Tap Starter Layouts ({STUDIO_STARTER_LAYOUTS.length} Presets)
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STUDIO_STARTER_LAYOUTS.map((preset) => (
@@ -2529,6 +2938,75 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
                     </button>
                   ))}
                 </div>
+
+                {(() => {
+                  const vsBlock = currentDoc.blocks.find(
+                    (b) => b.type === 'head_to_head'
+                  );
+                  if (!vsBlock) return null;
+                  const updateVsBlock = (patch: Partial<PosterCanvasBlock>) => {
+                    const nextBlocks = currentDoc.blocks.map((b) =>
+                      b.id === vsBlock.id ? { ...b, ...patch } : b
+                    );
+                    commitDoc({ ...currentDoc, blocks: nextBlocks }, true);
+                    setSelectedBlockId(vsBlock.id);
+                  };
+                  return (
+                    <div className="mt-2 rounded-lg border border-amber-500/35 bg-[#0b0e14] p-2 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        <Swords className="h-3 w-3 text-amber-400" />
+                        <span>Active Head-to-Head Matchup</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <select
+                          aria-label="Head-to-Head Squad A"
+                          value={
+                            vsBlock.vsTeamAId ??
+                            posterRows[0]?.team.id ??
+                            tournament.teams[0]?.id ??
+                            ''
+                          }
+                          onChange={(e) =>
+                            updateVsBlock({
+                              vsTeamAId: e.target.value || undefined,
+                            })
+                          }
+                          className="w-full rounded border border-purple-400/35 bg-[#161924] px-2 py-1 text-[11px] font-semibold text-slate-100 focus:border-amber-500 focus:outline-none"
+                        >
+                          {tournament.teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              A: #{String(t.slot).padStart(2, '0')} {t.tag ? `[${t.tag}] ` : ''}
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Head-to-Head Squad B"
+                          value={
+                            vsBlock.vsTeamBId ??
+                            posterRows[1]?.team.id ??
+                            tournament.teams[1]?.id ??
+                            tournament.teams[0]?.id ??
+                            ''
+                          }
+                          onChange={(e) =>
+                            updateVsBlock({
+                              vsTeamBId: e.target.value || undefined,
+                            })
+                          }
+                          className="w-full rounded border border-orange-400/35 bg-[#161924] px-2 py-1 text-[11px] font-semibold text-slate-100 focus:border-orange-500 focus:outline-none"
+                        >
+                          {tournament.teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              B: #{String(t.slot).padStart(2, '0')} {t.tag ? `[${t.tag}] ` : ''}
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Brightness & Dark Vignette Sliders */}
@@ -2725,6 +3203,7 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
           </div>
 
           <img
+            data-poster-preserve="true"
             src={previewPngUrl}
             alt="Generated poster PNG preview"
             onClick={(e) => e.stopPropagation()}

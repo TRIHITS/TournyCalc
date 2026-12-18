@@ -126,14 +126,14 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
 
   if (variant === 'compact') {
     return (
-      <div className="rounded-xl border border-[#5865F2]/35 bg-[#121722] p-2 space-y-1.5">
+      <div className="tc-discord-sync-bar rounded-xl border border-[#5865F2]/35 bg-[#121722] p-2 space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               disabled={isSyncing}
               onClick={onSyncDiscordSlots}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#4752C4] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              className="tc-sync-now-btn inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#4752C4] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
             >
               {isSyncing ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />

@@ -351,7 +351,7 @@ export const AuthSetupModal: React.FC<AuthSetupModalProps> = ({
 
   const wrapperClass =
     mode === 'gate'
-      ? 'relative mx-auto min-h-screen min-h-dvh w-full max-w-md bg-[#0B0E14] flex flex-col items-center justify-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto'
+      ? 'relative min-h-screen min-h-dvh w-full max-w-none bg-[#0B0E14] flex flex-col items-center justify-center px-3 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto md:mx-auto md:max-w-md md:px-4'
       : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm overflow-y-auto';
 
   return (

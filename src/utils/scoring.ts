@@ -4,6 +4,7 @@ import {
   MatchEntry,
   MatchRecord,
   MatchValidation,
+  PlayerEsportsRole,
   PlayerMvpStanding,
   PosterStandingRow,
   ScoringRules,
@@ -29,6 +30,7 @@ export function calculateEntryScore(
   placementPts: number;
   killPts: number;
   booyahBonus: number;
+  firstBloodBonus: number;
   penaltyPts: number;
   totalPts: number;
 } {
@@ -37,6 +39,7 @@ export function calculateEntryScore(
       placementPts: 0,
       killPts: 0,
       booyahBonus: 0,
+      firstBloodBonus: 0,
       penaltyPts: 0,
       totalPts: 0,
     };
@@ -45,12 +48,16 @@ export function calculateEntryScore(
   const penaltyPts = Number.isFinite(entry.penaltyPts)
     ? Number(entry.penaltyPts)
     : 0;
-  const hasPlayed = entry.rank !== null || kills > 0 || penaltyPts !== 0;
+  const firstBloodBonus =
+    rules.firstBloodEnabled && entry.firstBlood ? 1 : 0;
+  const hasPlayed =
+    entry.rank !== null || kills > 0 || penaltyPts !== 0 || firstBloodBonus > 0;
   if (!hasPlayed) {
     return {
       placementPts: 0,
       killPts: 0,
       booyahBonus: 0,
+      firstBloodBonus: 0,
       penaltyPts: 0,
       totalPts: 0,
     };
@@ -62,8 +69,9 @@ export function calculateEntryScore(
     placementPts,
     killPts,
     booyahBonus,
+    firstBloodBonus,
     penaltyPts,
-    totalPts: placementPts + killPts + booyahBonus + penaltyPts,
+    totalPts: placementPts + killPts + booyahBonus + firstBloodBonus + penaltyPts,
   };
 }
 
@@ -72,6 +80,7 @@ export function isMatchActive(match: MatchRecord): boolean {
     (entry) =>
       entry.rank !== null ||
       entry.kills > 0 ||
+      Boolean(entry.firstBlood) ||
       Boolean(entry.penaltyPts && entry.penaltyPts !== 0)
   );
 }
@@ -460,6 +469,7 @@ function computeStandingsSubset(
     let placementPts = 0;
     let killPts = 0;
     let booyahBonusPts = 0;
+    let firstBloodPts = 0;
     let penaltyPts = 0;
     let bestRank: number | null = null;
     let latestRank: number | null = null;
@@ -471,10 +481,13 @@ function computeStandingsSubset(
     for (const match of activeMatches) {
       const entry = match.entries[team.id];
       const entryPenalty = Number(entry?.penaltyPts ?? 0);
+      const score = calculateEntryScore(entry, rules);
       const hasResult =
         entry !== undefined &&
-        (entry.rank !== null || entry.kills > 0 || entryPenalty !== 0);
-      const score = calculateEntryScore(entry, rules);
+        (entry.rank !== null ||
+          entry.kills > 0 ||
+          entryPenalty !== 0 ||
+          score.firstBloodBonus > 0);
 
       if (hasResult) {
         matchesPlayed += 1;
@@ -483,6 +496,7 @@ function computeStandingsSubset(
         placementPts += score.placementPts;
         killPts += score.killPts;
         booyahBonusPts += score.booyahBonus;
+        firstBloodPts += score.firstBloodBonus;
         penaltyPts += score.penaltyPts;
 
         if (championRushTarget > 0 && reachedMatchPoint && entry.rank === 1) {
@@ -514,6 +528,7 @@ function computeStandingsSubset(
         placementPts: score.placementPts,
         killPts: score.killPts,
         booyahBonus: score.booyahBonus,
+        firstBloodBonus: score.firstBloodBonus,
         penaltyPts: score.penaltyPts,
         totalPts: score.totalPts,
       });
@@ -523,7 +538,8 @@ function computeStandingsSubset(
       crownedTeamId = team.id;
     }
 
-    const totalPts = placementPts + killPts + booyahBonusPts + penaltyPts;
+    const totalPts =
+      placementPts + killPts + booyahBonusPts + firstBloodPts + penaltyPts;
     const eligible =
       championRushTarget > 0 && totalPts >= championRushTarget;
 
@@ -536,6 +552,7 @@ function computeStandingsSubset(
       placementPts,
       killPts,
       booyahBonusPts,
+      firstBloodPts,
       penaltyPts,
       totalPts,
       bestRank,
@@ -649,6 +666,32 @@ export function calculateStandings(
   });
 }
 
+/**
+ * Ranks every team in `tournament.teams` across all active qualifier matches
+ * (or all active matches if only finals exist) for snake-draft seeding.
+ */
+export function calculateOverallSeedOrder(tournament: Tournament): string[] {
+  if (tournament.format === 'clash_squad') {
+    return calculateClashSquadStandings(tournament).map((r) => r.team.id);
+  }
+  const activeQualMatches = tournament.matches.filter(
+    (m) => m.groupId !== 'finals' && isMatchActive(m)
+  );
+  const matchesToScore =
+    activeQualMatches.length > 0
+      ? activeQualMatches
+      : tournament.matches.filter(isMatchActive);
+  if (matchesToScore.length === 0) {
+    return tournament.teams.map((t) => t.id);
+  }
+  return computeStandingsSubset(
+    tournament.teams,
+    matchesToScore,
+    tournament.rules,
+    0
+  ).map((r) => r.team.id);
+}
+
 function calculateClashSquadStandings(tournament: Tournament): TeamStanding[] {
   const stats = new Map<
     string,
@@ -697,6 +740,7 @@ function calculateClashSquadStandings(tournament: Tournament): TeamStanding[] {
       placementPts: st.wins * 3,
       killPts: Math.max(0, st.roundDiff),
       booyahBonusPts: 0,
+      firstBloodPts: 0,
       penaltyPts: 0,
       totalPts: pts,
       bestRank: st.wins > 0 ? 1 : null,
@@ -732,7 +776,8 @@ export function computePosterRows(
   const rows: PosterStandingRow[] = standings.map((s) => {
     const ov = overrides[s.team.id] ?? {};
     const place =
-      ov.place ?? s.placementPts + s.booyahBonusPts + s.penaltyPts;
+      ov.place ??
+      s.placementPts + s.booyahBonusPts + (s.firstBloodPts ?? 0) + s.penaltyPts;
     const kills = ov.kills ?? s.killPts;
     const hasOverride =
       ov.name !== undefined ||
@@ -818,12 +863,20 @@ export function calculateMvpLeaderboard(
     }
   }
 
+  const teamTotalKillsMap = new Map<string, number>();
+
   for (const match of activeMatches) {
     for (const [teamId, entry] of Object.entries(match.entries)) {
       const team = teamMap.get(teamId);
       if (!team) continue;
       const pk = entry.playerKills ?? {};
       const pkEntries = Object.entries(pk).filter(([, k]) => k > 0);
+      const pkSum = pkEntries.reduce((sum, [, k]) => sum + k, 0);
+      const entryTeamKills = Math.max(entry.kills || 0, pkSum);
+      teamTotalKillsMap.set(
+        teamId,
+        (teamTotalKillsMap.get(teamId) ?? 0) + entryTeamKills
+      );
       const isBooyah = entry.rank === 1;
 
       if (pkEntries.length > 0) {
@@ -858,6 +911,22 @@ export function calculateMvpLeaderboard(
     }
   }
 
+  const resolvePlayerRole = (
+    team: Team,
+    playerName: string
+  ): PlayerEsportsRole | undefined => {
+    const roles = team.playerRoles;
+    if (!roles) return undefined;
+    if (roles[playerName]) return roles[playerName];
+    const targetLower = playerName.trim().toLowerCase();
+    for (const [key, val] of Object.entries(roles)) {
+      if (key.trim().toLowerCase() === targetLower && val) {
+        return val;
+      }
+    }
+    return undefined;
+  };
+
   const list: PlayerMvpStanding[] = Array.from(playersMap.values())
     .filter((p) => p.totalKills > 0 || p.csMvps > 0 || p.matchesPlayed > 0)
     .map((p) => {
@@ -865,15 +934,22 @@ export function calculateMvpLeaderboard(
         p.matchesPlayed > 0
           ? Number((p.totalKills / p.matchesPlayed).toFixed(2))
           : 0;
+      const teamKills = teamTotalKillsMap.get(p.team.id) ?? 0;
+      const teamKillSharePct =
+        teamKills > 0
+          ? Number(Math.min(100, (p.totalKills / teamKills) * 100).toFixed(1))
+          : 0;
       const mvpScore =
         p.totalKills * 10 + p.booyahs * 5 + p.csMvps * 25 + p.bestMatchKills * 2;
       return {
         rank: 0,
         playerName: p.playerName,
         team: p.team,
+        role: resolvePlayerRole(p.team, p.playerName),
         matchesPlayed: p.matchesPlayed,
         totalKills: p.totalKills,
         avgKills,
+        teamKillSharePct,
         bestMatchKills: p.bestMatchKills,
         booyahs: p.booyahs,
         csMvps: p.csMvps,

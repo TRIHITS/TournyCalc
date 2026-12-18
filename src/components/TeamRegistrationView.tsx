@@ -158,7 +158,7 @@ export const TeamRegistrationView: React.FC<TeamRegistrationViewProps> = ({
   };
 
   return (
-    <div className="mx-auto flex h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-[#07040c] text-slate-100 md:border-x md:border-[#2d1b4e]/60">
+    <div className="flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-[#07040c] text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
       {/* Top Header */}
       <header className="shrink-0 flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0E14] px-3.5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2.5 min-w-0">

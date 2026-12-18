@@ -26,6 +26,7 @@ import {
   Tournament,
 } from '../types/tournament';
 import {
+  calculateOverallSeedOrder,
   calculateStandings,
   getMultiGroupStageOptions,
   hasAbcMultiGroups,
@@ -79,10 +80,21 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
     nextMode: MultiGroupConditionMode,
     nextLimit: number,
     nextCap: number,
-    opts: { preserveAssignments: boolean; autoExpandTeams: boolean },
+    opts: {
+      preserveAssignments: boolean;
+      autoExpandTeams: boolean;
+      seedingMode?: 'sequential' | 'snake';
+    },
     noticeMsg: string
   ) => {
     onUpdateTournament((prev) => {
+      const hasScores = prev.matches.some((m) =>
+        Object.values(m.entries).some((e) => e.rank !== null || e.kills > 0)
+      );
+      const orderedTeamIds =
+        opts.seedingMode === 'snake' && hasScores
+          ? calculateOverallSeedOrder(prev)
+          : undefined;
       const built = buildMultiGroupSchedule(prev.teams, {
         conditionMode: nextMode,
         teamLimit: nextLimit,
@@ -91,6 +103,8 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
         existingMatches: prev.matches,
         preserveAssignments: opts.preserveAssignments,
         autoExpandTeams: opts.autoExpandTeams,
+        seedingMode: opts.seedingMode,
+        orderedTeamIds,
       });
       return {
         ...prev,
@@ -221,10 +235,22 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
       conditionMode,
       globalGroupLimit,
       lobbyCap,
-      { preserveAssignments: false, autoExpandTeams: true },
+      { preserveAssignments: false, autoExpandTeams: true, seedingMode: 'sequential' },
       conditionMode === '3-group'
         ? `Distributed ${globalGroupLimit} teams each to A, B, C and generated 3 combined lobbies (AB, BC, CA).`
         : `Distributed ${globalGroupLimit} teams each to A, B, C, D and generated 4 combined lobbies (AB, BC, CD, DA).`
+    );
+  };
+
+  const handleSnakeSeedGroups = () => {
+    applyScheduleRebuild(
+      conditionMode,
+      globalGroupLimit,
+      lobbyCap,
+      { preserveAssignments: false, autoExpandTeams: true, seedingMode: 'snake' },
+      conditionMode === '3-group'
+        ? `Snake-seeded ${globalGroupLimit} teams each into Groups A–C (1→A, 2→B, 3→C, 4→C…) and rebuilt AB·BC·CA lobbies.`
+        : `Snake-seeded ${globalGroupLimit} teams each into Groups A–D (1→A, 2→B, 3→C, 4→D, 5→D…) and rebuilt AB·BC·CD·DA lobbies.`
     );
   };
 
@@ -380,6 +406,15 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
             >
               <Shuffle className="h-3.5 w-3.5 text-amber-400" />
               <span>Auto-Fill &amp; Split A–{conditionMode === '4-group' ? 'D' : 'C'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSnakeSeedGroups}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/45 bg-purple-500/15 px-3 py-2 text-xs font-semibold text-purple-200 hover:bg-purple-500/25 whitespace-nowrap"
+            >
+              <Layers className="h-3.5 w-3.5 text-amber-300" />
+              <span>Snake Seed Balance</span>
             </button>
 
             <button

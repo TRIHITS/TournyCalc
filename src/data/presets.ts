@@ -251,6 +251,8 @@ export function buildMultiGroupSchedule(
     existingMatches?: MatchRecord[];
     preserveAssignments?: boolean;
     autoExpandTeams?: boolean;
+    seedingMode?: 'sequential' | 'snake';
+    orderedTeamIds?: string[];
   } = {}
 ): {
   teams: Team[];
@@ -319,6 +321,51 @@ export function buildMultiGroupSchedule(
     idsD = (existingById.get('group-d')?.teamIds ?? [])
       .filter((id) => validTeamIds.has(id))
       .slice(0, limD);
+  } else if (options.seedingMode === 'snake') {
+    const orderIdx = new Map<string, number>();
+    (options.orderedTeamIds ?? []).forEach((id, idx) => {
+      if (!orderIdx.has(id)) orderIdx.set(id, idx);
+    });
+    const seededTeams = [...teams].sort((a, b) => {
+      const ia = orderIdx.get(a.id);
+      const ib = orderIdx.get(b.id);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      if (ia !== undefined) return -1;
+      if (ib !== undefined) return 1;
+      return a.slot - b.slot;
+    });
+
+    const buckets: string[][] = [[], [], [], []];
+    const limits = [limA, limB, limC, conditionMode === '4-group' ? limD : 0];
+    let teamIdx = 0;
+    let round = 0;
+    while (teamIdx < seededTeams.length) {
+      let placedInRound = false;
+      const order =
+        round % 2 === 0
+          ? Array.from({ length: activeCount }, (_, i) => i)
+          : Array.from({ length: activeCount }, (_, i) => activeCount - 1 - i);
+      for (const gIdx of order) {
+        if (teamIdx >= seededTeams.length) break;
+        if (buckets[gIdx].length < limits[gIdx]) {
+          buckets[gIdx].push(seededTeams[teamIdx].id);
+          teamIdx += 1;
+          placedInRound = true;
+        }
+      }
+      if (!placedInRound) break;
+      round += 1;
+    }
+
+    idsA = buckets[0];
+    idsB = buckets[1];
+    idsC = buckets[2];
+    idsD =
+      conditionMode === '4-group'
+        ? buckets[3]
+        : (existingById.get('group-d')?.teamIds ?? [])
+            .filter((id) => validTeamIds.has(id))
+            .slice(0, limD);
   } else {
     let cursor = 0;
     const take = (limit: number) => {
