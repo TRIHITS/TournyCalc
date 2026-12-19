@@ -45,6 +45,7 @@ interface ShareLinksModalProps {
   isFirebaseReady: boolean;
   onRegenerateOperatorKey: () => Promise<void>;
   onToggleRegistrationOpen: (open: boolean) => Promise<void>;
+  onToggleRegistrationEditsLocked?: (locked: boolean) => Promise<void>;
   onSyncLiveNow?: () => Promise<void>;
 }
 
@@ -112,6 +113,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   isFirebaseReady,
   onRegenerateOperatorKey,
   onToggleRegistrationOpen,
+  onToggleRegistrationEditsLocked,
   onSyncLiveNow,
 }) => {
   const [copiedCard, setCopiedCard] = useState<
@@ -119,6 +121,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   >(null);
   const [revokingKey, setRevokingKey] = useState(false);
   const [togglingReg, setTogglingReg] = useState(false);
+  const [togglingEditsLock, setTogglingEditsLock] = useState(false);
   const [syncingLive, setSyncingLive] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
@@ -135,6 +138,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
 
   const slotStatus = useMemo(() => countSlotStatus(tournament), [tournament]);
   const isRegistrationOpen = Boolean(tournament.registrationOpen);
+  const isEditsLocked = Boolean(tournament.registrationEditsLocked);
 
   const coAdminUrl = useMemo(
     () =>
@@ -294,6 +298,21 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
       );
     } finally {
       setTogglingReg(false);
+    }
+  };
+
+  const handleToggleEditsLock = async () => {
+    if (!isOwner || !onToggleRegistrationEditsLocked || togglingEditsLock) return;
+    setTogglingEditsLock(true);
+    try {
+      await onToggleRegistrationEditsLocked(!isEditsLocked);
+      showToast(
+        !isEditsLocked
+          ? 'Squad PIN edits are now LOCKED.'
+          : 'Squad PIN edits are now UNLOCKED.'
+      );
+    } finally {
+      setTogglingEditsLock(false);
     }
   };
 
@@ -662,6 +681,38 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
                 <span className="truncate">Discord</span>
               </button>
             </div>
+
+            {isOwner && onToggleRegistrationEditsLocked && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#090c14] px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-200">
+                    Captain PIN Edits
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {isEditsLocked
+                      ? 'Rosters & skills are locked for teams'
+                      : 'Captains can update IGNs & skills with their PIN'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={togglingEditsLock}
+                  onClick={() => void handleToggleEditsLock()}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors shrink-0 ${
+                    isEditsLocked
+                      ? 'border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                      : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  }`}
+                >
+                  {isEditsLocked ? (
+                    <Lock className="h-3 w-3" />
+                  ) : (
+                    <Unlock className="h-3 w-3" />
+                  )}
+                  <span>{isEditsLocked ? 'LOCKED' : 'OPEN'}</span>
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Card 3 — Live Viewer Link */}

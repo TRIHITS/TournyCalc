@@ -136,6 +136,7 @@ import {
   findLocalTournamentByShareOrId,
   loadLocalRegistrations,
 } from './utils/registrationSync';
+import { sanitizePlayerLoadoutsMap } from './utils/skillParser';
 import {
   addParsedTeamsToVerifiedRoster,
   applyDiscordGroupsToSubGroups,
@@ -229,6 +230,7 @@ function normalizeTournament(raw: Partial<Tournament>): Tournament {
         ? Math.round(raw.operatorKeyEpoch)
         : 1,
     registrationOpen: Boolean(raw.registrationOpen),
+    registrationEditsLocked: Boolean(raw.registrationEditsLocked),
     maxSlots:
       typeof raw.maxSlots === 'number' &&
       Number.isFinite(raw.maxSlots) &&
@@ -876,6 +878,7 @@ export default function App() {
               ...prev,
               operatorKeyEpoch: remoteEpoch,
               registrationOpen: normalized.registrationOpen,
+              registrationEditsLocked: normalized.registrationEditsLocked,
               claimedSlots: normalized.claimedSlots,
             };
           }
@@ -924,6 +927,7 @@ export default function App() {
       (snap) => {
         const cloudRegs: SquadRegistrationRecord[] = snap.docs.map((d) => {
           const rd = d.data() as Record<string, unknown>;
+          const loadouts = sanitizePlayerLoadoutsMap(rd.playerLoadouts);
           return {
             id: String(rd.id || d.id),
             shareId: String(rd.shareId || liveShareIdFromUrl),
@@ -933,9 +937,13 @@ export default function App() {
             logoDataUrl:
               typeof rd.logoDataUrl === 'string' ? rd.logoDataUrl : undefined,
             players: Array.isArray(rd.players) ? rd.players.map(String) : [],
+            ...(Object.keys(loadouts).length > 0
+              ? { playerLoadouts: loadouts }
+              : {}),
             deviceKey:
               typeof rd.deviceKey === 'string' ? rd.deviceKey : '',
             createdAt: toIso(rd.createdAt),
+            ...(rd.updatedAt ? { updatedAt: toIso(rd.updatedAt) } : {}),
           };
         });
         const localRegs = loadLocalRegistrations(liveShareIdFromUrl);
@@ -1382,6 +1390,7 @@ export default function App() {
                   'poster',
                   'posterOverrides',
                   'registrationOpen',
+                  'registrationEditsLocked',
                   'maxSlots',
                   'claimedSlots',
                   'createdAt',
@@ -1999,6 +2008,7 @@ export default function App() {
       (snap) => {
         const list: SquadRegistrationRecord[] = snap.docs.map((d) => {
           const rd = d.data() as Record<string, unknown>;
+          const loadouts = sanitizePlayerLoadoutsMap(rd.playerLoadouts);
           return {
             id: String(rd.id || d.id),
             shareId: String(rd.shareId || activeLiveShareId),
@@ -2008,9 +2018,13 @@ export default function App() {
             logoDataUrl:
               typeof rd.logoDataUrl === 'string' ? rd.logoDataUrl : undefined,
             players: Array.isArray(rd.players) ? rd.players.map(String) : [],
+            ...(Object.keys(loadouts).length > 0
+              ? { playerLoadouts: loadouts }
+              : {}),
             deviceKey:
               typeof rd.deviceKey === 'string' ? rd.deviceKey : '',
             createdAt: toIso(rd.createdAt),
+            ...(rd.updatedAt ? { updatedAt: toIso(rd.updatedAt) } : {}),
           };
         });
         setOwnerRegistrations(list);
@@ -3617,6 +3631,37 @@ export default function App() {
     ]
   );
 
+  const handleToggleRegistrationEditsLocked = useCallback(
+    async (locked: boolean) => {
+      if (urlSession.mode !== 'admin' || !activeTournament) return;
+      const updatedSnapshot: Tournament = {
+        ...activeTournament,
+        registrationEditsLocked: locked,
+        updatedAt: new Date().toISOString(),
+      };
+      updateActiveTournament((prev) => ({
+        ...prev,
+        registrationEditsLocked: locked,
+      }));
+      if (user && isFirebaseConfigured && resolvedOwnerShareId) {
+        await persistLiveShareToCloud(
+          user.uid,
+          updatedSnapshot,
+          resolvedOwnerShareId,
+          true
+        ).catch(() => undefined);
+      }
+    },
+    [
+      urlSession.mode,
+      activeTournament,
+      user,
+      resolvedOwnerShareId,
+      updateActiveTournament,
+      persistLiveShareToCloud,
+    ]
+  );
+
   const activeLiveShareUrl =
     user && activeLiveShareId
       ? buildLiveTournamentShareUrl(activeLiveShareId)
@@ -3688,7 +3733,17 @@ export default function App() {
             pendingRegs={remoteRegistrations}
             isOnline={isOnline}
             onRegisteredLocal={(record) => {
-              setRemoteRegistrations((prev) => [...prev, record]);
+              setRemoteRegistrations((prev) => [
+                ...prev.filter((r) => r.id !== record.id),
+                record,
+              ]);
+            }}
+            onUpdatedLocal={(record) => {
+              setRemoteRegistrations((prev) => {
+                const exists = prev.some((r) => r.id === record.id);
+                if (!exists) return [...prev, record];
+                return prev.map((r) => (r.id === record.id ? record : r));
+              });
             }}
             onSwitchToViewer={() => {
               setUrlSession({
@@ -4564,6 +4619,7 @@ export default function App() {
           isFirebaseReady={isFirebaseConfigured && Boolean(user)}
           onRegenerateOperatorKey={handleRegenerateOperatorKey}
           onToggleRegistrationOpen={handleToggleRegistrationOpen}
+          onToggleRegistrationEditsLocked={handleToggleRegistrationEditsLocked}
           onSyncLiveNow={async () => {
             if (!user || !activeTournament || !resolvedOwnerShareId) return;
             await persistLiveShareToCloud(

@@ -179,7 +179,7 @@ service cloud.firestore {
           'id', 'ownerId', 'shareId', 'operatorKey', 'operatorKeyEpoch',
           'name', 'stage', 'format', 'activeGroupId',
           'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
-          'posterOverrides', 'registrationOpen', 'maxSlots', 'claimedSlots',
+          'posterOverrides', 'registrationOpen', 'registrationEditsLocked', 'maxSlots', 'claimedSlots',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -214,6 +214,7 @@ service cloud.firestore {
         && isValidPosterMap(data.poster)
         && data.posterOverrides is map
         && (!('registrationOpen' in data) || data.registrationOpen is bool)
+        && (!('registrationEditsLocked' in data) || data.registrationEditsLocked is bool)
         && (!('maxSlots' in data) || (data.maxSlots is int && data.maxSlots >= 2 && data.maxSlots <= 64))
         && (!('claimedSlots' in data) || isValidClaimedSlotsList(data.claimedSlots))
         && data.createdAt is timestamp
@@ -228,7 +229,7 @@ service cloud.firestore {
 
     function isRosterUpdateAction() {
       return incoming().diff(existing()).affectedKeys().hasOnly([
-        'teams', 'groups', 'matches', 'registrationOpen', 'maxSlots', 'claimedSlots', 'updatedAt'
+        'teams', 'groups', 'matches', 'registrationOpen', 'registrationEditsLocked', 'maxSlots', 'claimedSlots', 'updatedAt'
       ]);
     }
 
@@ -250,7 +251,7 @@ service cloud.firestore {
         'name', 'stage', 'format', 'activeGroupId',
         'groups', 'teams', 'matches', 'bracket',
         'rules', 'poster', 'posterOverrides',
-        'registrationOpen', 'maxSlots', 'claimedSlots', 'updatedAt'
+        'registrationOpen', 'registrationEditsLocked', 'maxSlots', 'claimedSlots', 'updatedAt'
       ]);
     }
 
@@ -592,7 +593,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'shareId', 'ownerId', 'tournamentId', 'isLive',
-          'registrationOpen', 'maxSlots', 'claimedSlots',
+          'registrationOpen', 'registrationEditsLocked', 'maxSlots', 'claimedSlots',
           'operatorKeyEpoch', 'lastOperatorProofId',
           'name', 'stage', 'format', 'activeGroupId',
           'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
@@ -604,6 +605,7 @@ service cloud.firestore {
         && isValidId(data.tournamentId)
         && data.isLive is bool
         && (!('registrationOpen' in data) || data.registrationOpen is bool)
+        && (!('registrationEditsLocked' in data) || data.registrationEditsLocked is bool)
         && (!('maxSlots' in data) || (data.maxSlots is int && data.maxSlots >= 2 && data.maxSlots <= 64))
         && (!('claimedSlots' in data) || isValidClaimedSlotsList(data.claimedSlots))
         && (!('operatorKeyEpoch' in data) || (data.operatorKeyEpoch is int && data.operatorKeyEpoch >= 1 && data.operatorKeyEpoch <= 1000000))
@@ -715,12 +717,38 @@ service cloud.firestore {
         );
     }
 
+    function isValidLoadoutEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly(['activeSkill', 'passiveSkills', 'pet', 'loadout'])
+        && (!('activeSkill' in entry) || (entry.activeSkill is string && entry.activeSkill.size() <= 32))
+        && (!('pet' in entry) || (entry.pet is string && entry.pet.size() <= 32))
+        && (!('loadout' in entry) || (entry.loadout is string && entry.loadout.size() <= 32))
+        && (!('passiveSkills' in entry) || (
+          entry.passiveSkills is list
+          && entry.passiveSkills.size() <= 3
+          && (entry.passiveSkills.size() == 0 || entry.passiveSkills[0] is string)
+        ));
+    }
+
+    function isValidPlayerLoadoutsMap(loadouts) {
+      return loadouts is map
+        && loadouts.size() <= 6
+        && loadouts.keys().hasOnly(['0', '1', '2', '3', '4', '5'])
+        && (!('0' in loadouts) || isValidLoadoutEntry(loadouts['0']))
+        && (!('1' in loadouts) || isValidLoadoutEntry(loadouts['1']))
+        && (!('2' in loadouts) || isValidLoadoutEntry(loadouts['2']))
+        && (!('3' in loadouts) || isValidLoadoutEntry(loadouts['3']))
+        && (!('4' in loadouts) || isValidLoadoutEntry(loadouts['4']))
+        && (!('5' in loadouts) || isValidLoadoutEntry(loadouts['5']));
+    }
+
     function isValidSquadRegistration(data, shareId, registrationId) {
       return data.keys().hasAll([
           'id', 'shareId', 'assignedSlot', 'name', 'tag', 'players', 'deviceKey', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'id', 'shareId', 'assignedSlot', 'name', 'tag', 'logoDataUrl', 'players', 'deviceKey', 'createdAt'
+          'id', 'shareId', 'assignedSlot', 'name', 'tag', 'logoDataUrl',
+          'players', 'playerLoadouts', 'lastEditProofId', 'deviceKey', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.id == registrationId
@@ -740,10 +768,36 @@ service cloud.firestore {
         && data.players.size() >= 1
         && data.players.size() <= 6
         && data.players[0] is string
+        && (!('playerLoadouts' in data) || isValidPlayerLoadoutsMap(data.playerLoadouts))
+        && (!('lastEditProofId' in data) || isValidId(data.lastEditProofId))
         && data.deviceKey is string
         && data.deviceKey.size() >= 6
         && data.deviceKey.size() <= 80
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidRegistrationEditPin(data, shareId, pinDocId) {
+      return data.keys().hasAll(['shareId', 'registrationId', 'pinSuffix', 'createdAt'])
+        && data.keys().hasOnly(['shareId', 'registrationId', 'pinSuffix', 'createdAt'])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && isValidId(data.registrationId)
+        && data.pinSuffix is string
+        && data.pinSuffix.matches('^[0-9]{4}$')
+        && pinDocId == data.registrationId + '_' + data.pinSuffix
+        && data.createdAt == request.time;
+    }
+
+    function isValidRegistrationEditProof(data, shareId) {
+      return data.keys().hasAll(['shareId', 'registrationId', 'pin', 'usedAt'])
+        && data.keys().hasOnly(['shareId', 'registrationId', 'pin', 'usedAt'])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && isValidId(data.registrationId)
+        && data.pin is string
+        && data.pin.matches('^[0-9]{4}$')
+        && data.usedAt == request.time;
     }
 
     function isValidRegistrationContact(data, shareId, registrationId) {
@@ -792,7 +846,7 @@ service cloud.firestore {
             isSignedIn()
             && existing().ownerId == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'isLive', 'registrationOpen', 'maxSlots', 'claimedSlots', 'operatorKeyEpoch',
+              'isLive', 'registrationOpen', 'registrationEditsLocked', 'maxSlots', 'claimedSlots', 'operatorKeyEpoch',
               'name', 'stage', 'format', 'activeGroupId',
               'groups', 'teams', 'matches', 'bracket', 'rules', 'poster',
               'posterOverrides', 'updatedAt'
@@ -892,12 +946,77 @@ service cloud.firestore {
           )
           && incoming().assignedSlot in getAfter(/databases/$(database)/documents/liveShares/$(shareId)).data.claimedSlots;
 
-        allow update: if false;
+        allow update: if isValidId(shareId)
+          && isValidId(registrationId)
+          && isValidSquadRegistration(incoming(), shareId, registrationId)
+          && incoming().id == existing().id
+          && incoming().shareId == existing().shareId
+          && incoming().assignedSlot == existing().assignedSlot
+          && incoming().deviceKey == existing().deviceKey
+          && incoming().createdAt == existing().createdAt
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && (
+            (
+              isSignedIn()
+              && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'tag', 'logoDataUrl', 'players', 'playerLoadouts', 'updatedAt'
+              ])
+              && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
+            )
+            || (
+              (!('registrationEditsLocked' in get(/databases/$(database)/documents/liveShares/$(shareId)).data)
+                || get(/databases/$(database)/documents/liveShares/$(shareId)).data.registrationEditsLocked != true)
+              && 'lastEditProofId' in incoming()
+              && isValidId(incoming().lastEditProofId)
+              && 'updatedAt' in incoming()
+              && incoming().updatedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'players', 'playerLoadouts', 'lastEditProofId', 'updatedAt'
+              ])
+              && existsAfter(/databases/$(database)/documents/liveShares/$(shareId)/editProofs/$(incoming().lastEditProofId))
+              && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/editProofs/$(incoming().lastEditProofId)).data.shareId == shareId
+              && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/editProofs/$(incoming().lastEditProofId)).data.registrationId == registrationId
+              && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/editProofs/$(incoming().lastEditProofId)).data.usedAt == request.time
+              && exists(/databases/$(database)/documents/liveShares/$(shareId)/editPins/$(registrationId + '_' + getAfter(/databases/$(database)/documents/liveShares/$(shareId)/editProofs/$(incoming().lastEditProofId)).data.pin))
+            )
+          );
 
         allow delete: if isSignedIn()
           && isValidId(shareId)
           && isValidId(registrationId)
           && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+      }
+
+      // Write-only 4-digit Edit PIN verifiers (never readable or listable publicly)
+      match /editPins/{pinDocId} {
+        allow read: if false;
+
+        allow create: if isValidId(shareId)
+          && isValidId(pinDocId)
+          && isValidRegistrationEditPin(incoming(), shareId, pinDocId)
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.registrationOpen == true
+          && !exists(/databases/$(database)/documents/liveShares/$(shareId)/registrations/$(incoming().registrationId))
+          && existsAfter(/databases/$(database)/documents/liveShares/$(shareId)/registrations/$(incoming().registrationId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(shareId)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+      }
+
+      // Write-only atomic proofs created during PIN-verified squad roster updates
+      match /editProofs/{proofId} {
+        allow read: if false;
+
+        allow create: if isValidId(shareId)
+          && isValidId(proofId)
+          && isValidRegistrationEditProof(incoming(), shareId)
+          && exists(/databases/$(database)/documents/liveShares/$(shareId)/editPins/$(incoming().registrationId + '_' + incoming().pin));
+
+        allow update, delete: if false;
       }
 
       // Private IGL contact info readable/deletable strictly by the organizer

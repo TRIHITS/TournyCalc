@@ -139,6 +139,10 @@
           "type": "boolean",
           "description": "Whether the public team self-registration link accepts new squad submissions."
         },
+        "registrationEditsLocked": {
+          "type": "boolean",
+          "description": "When true, captains can no longer edit registered squad rosters or skills with their 4-digit Edit PIN."
+        },
         "maxSlots": {
           "type": "integer",
           "description": "Maximum allowed squad/player slots (2..64)."
@@ -209,6 +213,10 @@
         "registrationOpen": {
           "type": "boolean",
           "description": "Whether public squad self-registration is open."
+        },
+        "registrationEditsLocked": {
+          "type": "boolean",
+          "description": "When true, captains cannot update their squad IGNs or skills using their 4-digit Edit PIN."
         },
         "maxSlots": {
           "type": "integer",
@@ -386,12 +394,26 @@
           "type": "array",
           "description": "Up to 5 IGNs (4 main + 1 substitute)."
         },
+        "playerLoadouts": {
+          "type": "object",
+          "description": "Optional per-player skill loadout map keyed by string player index '0'..'5' (activeSkill, passiveSkills[<=3], pet, loadout)."
+        },
+        "lastEditProofId": {
+          "type": "string",
+          "description": "Nonce ID referencing a write-only editProofs document created atomically during PIN-verified roster edits.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
         "deviceKey": {
           "type": "string",
           "minLength": 6,
           "maxLength": 80
         },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -406,6 +428,62 @@
         "deviceKey",
         "createdAt"
       ]
+    },
+    "RegistrationEditPin": {
+      "title": "RegistrationEditPin",
+      "description": "Write-only 4-digit Edit PIN verifier record keyed by {registrationId}_{pin}; never readable or listable publicly.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "registrationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pinSuffix": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shareId", "registrationId", "pinSuffix", "createdAt"]
+    },
+    "RegistrationEditProof": {
+      "title": "RegistrationEditProof",
+      "description": "Write-only atomic proof doc created during a PIN-verified squad edit batch.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "registrationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        },
+        "usedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shareId", "registrationId", "pin", "usedAt"]
     },
     "RegistrationContact": {
       "title": "RegistrationContact",
@@ -837,7 +915,19 @@
       "schema": {
         "$ref": "#/entities/SquadRegistration"
       },
-      "description": "Public self-registered squad entries queued for the organizer's tournament."
+      "description": "Public self-registered squad entries with optional playerLoadouts queued for the organizer's tournament. Updatable by organizer or via 4-digit Edit PIN proof while registrationEditsLocked is false."
+    },
+    "/liveShares/{shareId}/editPins/{pinDocId}": {
+      "schema": {
+        "$ref": "#/entities/RegistrationEditPin"
+      },
+      "description": "Write-only 4-digit Edit PIN verifier records created atomically during slot registration (read denied to all clients)."
+    },
+    "/liveShares/{shareId}/editProofs/{proofId}": {
+      "schema": {
+        "$ref": "#/entities/RegistrationEditProof"
+      },
+      "description": "Write-only atomic proof records verified via getAfter/exists during PIN-protected squad roster updates."
     },
     "/liveShares/{shareId}/contacts/{registrationId}": {
       "schema": {

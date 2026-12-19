@@ -296,6 +296,7 @@ export interface Tournament {
   poster: PosterConfig;
   posterOverrides: Record<string, PosterOverride>;
   registrationOpen?: boolean;
+  registrationEditsLocked?: boolean;
   maxSlots?: number;
   claimedSlots?: number[];
   shareId?: string;
@@ -316,8 +317,10 @@ export interface SquadRegistrationRecord {
   igl?: string;
   logoDataUrl?: string;
   players: string[];
+  playerLoadouts?: Record<string, PlayerSkillLoadout>;
   deviceKey: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface MatchBreakdown {

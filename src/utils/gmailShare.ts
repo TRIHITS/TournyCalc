@@ -4,6 +4,7 @@ import {
   MatchEntry,
   MatchRecord,
   MultiGroupConditionMode,
+  PlayerSkillLoadout,
   PosterConfig,
   ScoringPresetId,
   ShareLinkMode,
@@ -894,6 +895,8 @@ export interface DeviceRegistrationReceipt {
   teamName: string;
   tag: string;
   players: string[];
+  playerLoadouts?: Record<string, PlayerSkillLoadout>;
+  editPin?: string;
   createdAt: string;
 }
 
@@ -932,6 +935,15 @@ export function getDeviceRegistrationReceipt(
         players: Array.isArray(parsed.players)
           ? parsed.players.map(String)
           : [],
+        ...(parsed.playerLoadouts &&
+        typeof parsed.playerLoadouts === 'object' &&
+        !Array.isArray(parsed.playerLoadouts)
+          ? { playerLoadouts: parsed.playerLoadouts }
+          : {}),
+        ...(typeof parsed.editPin === 'string' &&
+        /^\d{4}$/.test(parsed.editPin)
+          ? { editPin: parsed.editPin }
+          : {}),
         createdAt: String(parsed.createdAt || new Date().toISOString()),
       };
     }

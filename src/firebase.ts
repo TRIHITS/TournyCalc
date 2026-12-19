@@ -600,6 +600,7 @@ export function sanitizeTournamentPayload(
       ? tournament.posterOverrides
       : {},
     registrationOpen: Boolean(tournament.registrationOpen),
+    registrationEditsLocked: Boolean(tournament.registrationEditsLocked),
     maxSlots: Math.max(
       2,
       Math.min(
