@@ -720,7 +720,42 @@ function normalizeUrlMode(rawMode: string): ShareLinkMode {
   const m = rawMode.trim().toLowerCase();
   if (m === 'operator') return 'operator';
   if (m === 'register') return 'register';
+  if (m === 'overlay') return 'overlay';
   return 'view';
+}
+
+export function parseOverlayHudHiddenFromUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('hud') === '0' || params.get('controls') === '0') {
+      return true;
+    }
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#tourney=')) {
+      const hashParams = new URLSearchParams(hash.slice(1));
+      if (hashParams.get('hud') === '0' || hashParams.get('controls') === '0') {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return false;
+}
+
+export function buildOverlayShareUrl(
+  tourneyId: string,
+  hideHud = true
+): string {
+  const baseUrl = getBaseShareUrl();
+  const safeId =
+    tourneyId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128) || 'live';
+  const hudParam = hideHud ? '&hud=0' : '';
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+    return `${baseUrl}#tourney=${encodeURIComponent(safeId)}&mode=overlay${hudParam}`;
+  }
+  return `${baseUrl}?tourney=${encodeURIComponent(safeId)}&mode=overlay${hudParam}`;
 }
 
 export function parseUrlModeAndTourneyId(): {

@@ -306,7 +306,34 @@ export interface Tournament {
   updatedAt: string;
 }
 
-export type ShareLinkMode = 'admin' | 'operator' | 'register' | 'view';
+export type ShareLinkMode = 'admin' | 'operator' | 'register' | 'view' | 'overlay';
+
+export type BroadcastOverlayLayout = 1 | 2 | 3;
+export type BroadcastOverlayBgMode = 'transparent' | 'green';
+export type BroadcastAliveShape = 'heart' | 'diamond' | 'shield' | 'helmet';
+export type BroadcastPlayerAliveState = 'alive' | 'knocked' | 'eliminated';
+export type BroadcastPlayerSlots = [
+  BroadcastPlayerAliveState,
+  BroadcastPlayerAliveState,
+  BroadcastPlayerAliveState,
+  BroadcastPlayerAliveState,
+];
+
+export interface BroadcastOverlayState {
+  layout: BroadcastOverlayLayout;
+  aliveShape: BroadcastAliveShape;
+  activeMatchId: string;
+  aliveByTeam: Record<string, BroadcastPlayerSlots>;
+  fxVines: boolean;
+  fxDragon: boolean;
+  fxCyber: boolean;
+  fxRetro: boolean;
+  auraColor: string;
+  petalTint: string;
+  casterName: string;
+  socialText: string;
+  bgMode: BroadcastOverlayBgMode;
+}
 
 export interface SquadRegistrationRecord {
   id: string;

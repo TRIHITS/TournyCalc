@@ -147,6 +147,12 @@ interface MatchEntryViewProps {
   onClearMatch: (matchId: string) => void;
   onQuickCreateTeam: (team: Team, entry: MatchEntry, matchId: string) => void;
   onSquadEliminated?: (alert: EliminationBroadcastAlert) => void;
+  externalAliveShape?: AliveTrackerShape;
+  onAliveTrackerSync?: (payload: {
+    matchId: string;
+    aliveShape: AliveTrackerShape;
+    aliveByTeam: Record<string, PlayerSlots>;
+  }) => void;
 }
 
 export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
@@ -178,6 +184,8 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
   onClearMatch,
   onQuickCreateTeam,
   onSquadEliminated,
+  externalAliveShape,
+  onAliveTrackerSync,
 }) => {
   const scoped = useMemo(
     () => getScopedTeamsAndMatches(tournament),
@@ -207,8 +215,28 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
   );
 
   useEffect(() => {
+    if (externalAliveShape && externalAliveShape !== aliveShape) {
+      setAliveShape(externalAliveShape);
+      saveAliveShape(externalAliveShape);
+    }
+  }, [externalAliveShape, aliveShape]);
+
+  useEffect(() => {
     setTrackerMap(loadMatchTrackerMap(trackerStorageKey));
   }, [trackerStorageKey]);
+
+  useEffect(() => {
+    if (!onAliveTrackerSync || !activeMatch?.id) return;
+    const aliveByTeam: Record<string, PlayerSlots> = {};
+    for (const [tId, rec] of Object.entries(trackerMap)) {
+      aliveByTeam[tId] = rec.slots;
+    }
+    onAliveTrackerSync({
+      matchId: activeMatch.id,
+      aliveShape,
+      aliveByTeam,
+    });
+  }, [activeMatch?.id, aliveShape, trackerMap, onAliveTrackerSync]);
 
   const handleShapeChange = (next: AliveTrackerShape) => {
     setAliveShape(next);

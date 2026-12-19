@@ -1350,4 +1350,172 @@ img[data-poster-preserve='true'] {
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
+/* ============================================================================
+   16:9 LANDSCAPE LIVE BROADCAST OVERLAY — Transparent OBS/Prism & Pixel FX
+   ============================================================================ */
+html.tc-overlay-transparent,
+html.tc-overlay-transparent body,
+html.tc-overlay-transparent #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+.tc-retro-band {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.35) 0px,
+    rgba(0, 0, 0, 0.35) 2px,
+    rgba(255, 255, 255, 0.04) 2px,
+    rgba(255, 255, 255, 0.04) 4px
+  );
+  animation: tcRetroFlicker 2.8s steps(2, end) infinite;
+}
+
+@keyframes tcRetroFlicker {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+/* Glowing aura applied STRICTLY to falling detached pixel flower petals */
+.tc-glowing-petal {
+  filter: drop-shadow(0 0 6px var(--flower-tint, #ff6b9d))
+    drop-shadow(0 0 12px var(--flower-tint, #ff6b9d));
+  animation-name: tcPetalFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes tcPetalFall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.96;
+  }
+  30% {
+    transform: translate3d(10px, 320px, 0) rotate(90deg);
+  }
+  60% {
+    transform: translate3d(-8px, 680px, 0) rotate(200deg);
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(6px, 1110px, 0) rotate(340deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tcDragonBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.tc-dragon-float {
+  animation: tcDragonBob 2.6s steps(4, end) infinite;
+  image-rendering: pixelated;
+}
+
+@keyframes tcPixelFlameFlickerA {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: scaleX(1) scaleY(1);
+  }
+  50% {
+    opacity: 0.82;
+    transform: scaleX(1.08) scaleY(0.92);
+  }
+}
+
+@keyframes tcPixelFlameFlickerB {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateX(10px) translateY(-2px);
+    opacity: 0.55;
+  }
+}
+
+.tc-pixel-flame-a {
+  transform-origin: 0% 50%;
+  animation: tcPixelFlameFlickerA 0.34s steps(3, end) infinite;
+}
+
+.tc-pixel-flame-b {
+  animation: tcPixelFlameFlickerB 0.55s steps(4, end) infinite;
+}
+
+@keyframes tcPixelSmokeLeft {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0.72;
+  }
+  60% {
+    transform: translate3d(-52px, -8px, 0) scale(1.15);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(-96px, -16px, 0) scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes tcPixelSmokeRight {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0.72;
+  }
+  60% {
+    transform: translate3d(52px, -8px, 0) scale(1.15);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(96px, -16px, 0) scale(1.35);
+    opacity: 0;
+  }
+}
+
+.tc-pixel-smoke-left {
+  animation: tcPixelSmokeLeft 2.1s steps(6, end) infinite;
+  image-rendering: pixelated;
+}
+
+.tc-pixel-smoke-right {
+  animation: tcPixelSmokeRight 2.1s steps(6, end) infinite;
+  image-rendering: pixelated;
+}
+
+@keyframes tcCyberTickPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tc-cyber-tick {
+  animation: tcCyberTickPulse 1.6s ease-in-out infinite;
+}
+
+
 

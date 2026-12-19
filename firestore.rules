@@ -813,6 +813,46 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBroadcastOverlayState(data, shareId) {
+      return data.keys().hasAll([
+          'shareId', 'layout', 'aliveShape', 'activeMatchId', 'aliveByTeam',
+          'fxVines', 'fxDragon', 'fxCyber', 'fxRetro',
+          'auraColor', 'petalTint', 'casterName', 'socialText', 'bgMode', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareId', 'layout', 'aliveShape', 'activeMatchId', 'aliveByTeam',
+          'fxVines', 'fxDragon', 'fxCyber', 'fxRetro',
+          'auraColor', 'petalTint', 'casterName', 'socialText', 'bgMode',
+          'lastOperatorProofId', 'updatedAt'
+        ])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && data.layout is int
+        && data.layout in [1, 2, 3]
+        && data.aliveShape is string
+        && data.aliveShape in ['heart', 'diamond', 'shield', 'helmet']
+        && data.activeMatchId is string
+        && data.activeMatchId.size() <= 128
+        && data.aliveByTeam is map
+        && data.aliveByTeam.size() <= 64
+        && data.fxVines is bool
+        && data.fxDragon is bool
+        && data.fxCyber is bool
+        && data.fxRetro is bool
+        && data.auraColor is string
+        && data.auraColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.petalTint is string
+        && data.petalTint.matches('^#[0-9a-fA-F]{6}$')
+        && data.casterName is string
+        && data.casterName.size() <= 40
+        && data.socialText is string
+        && data.socialText.size() <= 80
+        && data.bgMode is string
+        && data.bgMode in ['transparent', 'green']
+        && (!('lastOperatorProofId' in data) || isValidId(data.lastOperatorProofId))
+        && data.updatedAt == request.time;
+    }
+
     // PII-free Live Shared Tournament Scoreboards, Co-Admin Workspace & Registration State
     match /liveShares/{shareId} {
       allow get: if isValidId(shareId)
@@ -1042,6 +1082,47 @@ service cloud.firestore {
         allow delete: if isSignedIn()
           && isValidId(shareId)
           && isValidId(registrationId)
+          && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
+      }
+
+      // Compact real-time 16:9 Live Broadcast Overlay state & alive icon sync
+      match /overlay/{docId} {
+        allow get: if isValidId(shareId)
+          && docId == 'state'
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && (
+            get(/databases/$(database)/documents/liveShares/$(shareId)).data.isLive == true
+            || (isSignedIn() && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid)
+          );
+
+        allow list: if false;
+
+        allow create, update: if isValidId(shareId)
+          && docId == 'state'
+          && isValidBroadcastOverlayState(incoming(), shareId)
+          && exists(/databases/$(database)/documents/liveShares/$(shareId))
+          && (
+            (isSignedIn() && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid)
+            || (
+              'operatorKeyEpoch' in get(/databases/$(database)/documents/liveShares/$(shareId)).data
+              && get(/databases/$(database)/documents/liveShares/$(shareId)).data.operatorKeyEpoch is int
+              && 'lastOperatorProofId' in incoming()
+              && isValidId(incoming().lastOperatorProofId)
+              && existsAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId))
+              && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.usedAt == request.time
+              && getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.shareId == shareId
+              && isValidId(getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.operatorKey)
+              && hasValidOperatorGrantMatch(
+                shareId,
+                getAfter(/databases/$(database)/documents/liveShares/$(shareId)/operatorProofs/$(incoming().lastOperatorProofId)).data.operatorKey,
+                get(/databases/$(database)/documents/liveShares/$(shareId)).data.operatorKeyEpoch
+              )
+            )
+          );
+
+        allow delete: if isSignedIn()
+          && isValidId(shareId)
+          && docId == 'state'
           && get(/databases/$(database)/documents/liveShares/$(shareId)).data.ownerId == request.auth.uid;
       }
     }

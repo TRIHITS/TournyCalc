@@ -355,6 +355,34 @@
       },
       "required": ["shareId", "operatorKey", "usedAt"]
     },
+    "BroadcastOverlayState": {
+      "title": "BroadcastOverlayState",
+      "description": "Compact real-time state for the 16:9 widescreen OBS/Prism Live Broadcast Overlay (layout, FX toggles, colors, caster/social labels, active alive icon shape, and per-team alive states).",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "layout": { "type": "integer", "enum": [1, 2, 3] },
+        "aliveShape": { "type": "string", "enum": ["heart", "diamond", "shield", "helmet"] },
+        "activeMatchId": { "type": "string", "maxLength": 128 },
+        "aliveByTeam": { "type": "object" },
+        "fxVines": { "type": "boolean" },
+        "fxDragon": { "type": "boolean" },
+        "fxCyber": { "type": "boolean" },
+        "fxRetro": { "type": "boolean" },
+        "auraColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "petalTint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "casterName": { "type": "string", "maxLength": 40 },
+        "socialText": { "type": "string", "maxLength": 80 },
+        "bgMode": { "type": "string", "enum": ["transparent", "green"] },
+        "lastOperatorProofId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shareId", "layout", "aliveShape", "activeMatchId", "aliveByTeam",
+        "fxVines", "fxDragon", "fxCyber", "fxRetro",
+        "auraColor", "petalTint", "casterName", "socialText", "bgMode", "updatedAt"
+      ]
+    },
     "SquadRegistration": {
       "title": "SquadRegistration",
       "description": "PII-free self-registered squad entry submitted through a public registration link.",
@@ -934,6 +962,12 @@
         "$ref": "#/entities/RegistrationContact"
       },
       "description": "Private IGL Discord/contact info readable and deletable strictly by the organizer."
+    },
+    "/liveShares/{shareId}/overlay/{docId}": {
+      "schema": {
+        "$ref": "#/entities/BroadcastOverlayState"
+      },
+      "description": "Compact real-time 16:9 Live Broadcast Overlay state synced between organizer/Co-Admin controls and OBS/Prism Live Browser Source (docId == 'state')."
     },
     "/registrations/{registrationId}": {
       "schema": {

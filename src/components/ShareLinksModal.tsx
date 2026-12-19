@@ -9,6 +9,7 @@ import {
   Link2,
   Lock,
   MessageCircle,
+  Monitor,
   Radio,
   RotateCcw,
   Send,
@@ -23,6 +24,7 @@ import {
   buildCoAdminDiscordMessage,
   buildCoAdminShareUrl,
   buildCoAdminWhatsAppUrl,
+  buildOverlayShareUrl,
   buildRegistrationDiscordMessage,
   buildRegistrationShareUrl,
   buildRegistrationWhatsAppUrl,
@@ -117,7 +119,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   onSyncLiveNow,
 }) => {
   const [copiedCard, setCopiedCard] = useState<
-    'operator' | 'register' | 'view' | null
+    'operator' | 'register' | 'view' | 'overlay' | null
   >(null);
   const [revokingKey, setRevokingKey] = useState(false);
   const [togglingReg, setTogglingReg] = useState(false);
@@ -160,6 +162,11 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   const viewerUrlInfo = useMemo(
     () => buildViewerShareUrl(shareId, tournament, hasCloudLiveShare),
     [shareId, tournament, hasCloudLiveShare]
+  );
+
+  const obsOverlayUrl = useMemo(
+    () => buildOverlayShareUrl(shareId, true),
+    [shareId]
   );
 
   const coAdminWhatsAppUrl = useMemo(
@@ -218,7 +225,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   };
 
   const handleCopy = async (
-    card: 'operator' | 'register' | 'view',
+    card: 'operator' | 'register' | 'view' | 'overlay',
     url: string,
     label: string
   ) => {
@@ -812,6 +819,40 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
                 <span className="truncate">Discord</span>
               </button>
             </div>
+
+            {hasCloudLiveShare && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-[#090c14] px-2.5 py-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Monitor className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 truncate">
+                      OBS / Prism 16:9 Overlay URL
+                    </div>
+                    <div className="font-mono-num text-[9px] text-slate-400 truncate">
+                      Transparent 1920x1080 Browser Source
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopy(
+                      'overlay',
+                      obsOverlayUrl,
+                      'OBS 16:9 Overlay URL'
+                    )
+                  }
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+                >
+                  {copiedCard === 'overlay' ? (
+                    <Check className="h-3 w-3 text-emerald-300" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>{copiedCard === 'overlay' ? 'Copied!' : 'Copy'}</span>
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Optional Collapsible Discord Webhook Auto-Post */}
