@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useViewportMode } from './ViewportModeContext';
 import {
   AlertTriangle,
   Backpack,
@@ -139,6 +140,7 @@ export const TeamsView: React.FC<TeamsViewProps> = ({
   onNavigateStandings,
   onDeleteTournament,
 }) => {
+  const { isMobileMode } = useViewportMode();
   const sortedTeams = useMemo(
     () => [...tournament.teams].sort((a, b) => a.slot - b.slot),
     [tournament.teams]
@@ -1348,7 +1350,13 @@ export const TeamsView: React.FC<TeamsViewProps> = ({
                 onNavigateStandings={onNavigateStandings}
               />
             )}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start">
+            <div
+              className={
+                isMobileMode
+                  ? 'grid grid-cols-1 gap-2 items-start content-start'
+                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start'
+              }
+            >
             {displayedTeams.map((team) => {
               const rosterOpen = expandedRosterId === team.id;
               if (readOnly) {

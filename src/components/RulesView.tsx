@@ -1,4 +1,5 @@
 import React from 'react';
+import { useViewportMode } from './ViewportModeContext';
 import { SCORING_PRESETS } from '../data/presets';
 import { ScoringPresetId, ScoringRules, Tournament } from '../types/tournament';
 import { getActiveGroup } from '../utils/scoring';
@@ -14,6 +15,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
   onUpdateRules,
   onUpdateChampionRushTarget,
 }) => {
+  const { isMobileMode } = useViewportMode();
   const { rules } = tournament;
   const activeGroup = getActiveGroup(tournament);
   const rushTarget = activeGroup?.championRushTarget ?? 0;
@@ -94,7 +96,13 @@ export const RulesView: React.FC<RulesViewProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-3 pr-0.5">
 
       {/* Kill Points, Booyah Bonus & Cutoff */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 lg:gap-4">
+      <div
+        className={
+          isMobileMode
+            ? 'grid grid-cols-1 gap-3'
+            : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 lg:gap-4'
+        }
+      >
         <div className="rounded-xl border border-white/[0.08] bg-[#121722] p-5">
           <label className="block">
             <span className="block text-xs font-medium text-slate-400">
@@ -286,7 +294,13 @@ export const RulesView: React.FC<RulesViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+        <div
+          className={
+            isMobileMode
+              ? 'grid grid-cols-2 gap-2.5'
+              : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5'
+          }
+        >
           {rankSlots.map((rank) => (
             <label
               key={rank}

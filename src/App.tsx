@@ -30,11 +30,13 @@ import {
   Link2,
   LogIn,
   Menu,
+  Monitor,
   Plus,
   Radio,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
   Trophy,
   Tv,
@@ -62,6 +64,7 @@ import { StandingsView } from './components/StandingsView';
 import { TeamRegistrationView } from './components/TeamRegistrationView';
 import { TeamsView } from './components/TeamsView';
 import { TournamentSetupWizard } from './components/TournamentSetupWizard';
+import { ViewportModeContext } from './components/ViewportModeContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   isOfflineReviewBuild,
@@ -194,6 +197,12 @@ import {
   saveUiMode,
   TournyUiMode,
 } from './utils/uiMode';
+import {
+  applyViewportModeToDocument,
+  loadSavedViewportMode,
+  saveViewportMode,
+  ViewportMode,
+} from './utils/viewportMode';
 
 const STORAGE_KEY = 'dropzone_tablecalc_v2';
 const EMPTIED_FLAG_KEY = 'dag_emptied_tournaments_v1';
@@ -630,6 +639,30 @@ export default function App() {
     saveUiMode(nextMode);
     applyUiModeToDocument(nextMode);
   }, []);
+
+  const [viewportMode, setViewportMode] = useState<ViewportMode>(() =>
+    loadSavedViewportMode()
+  );
+  const isMobileMode = viewportMode === 'mobile';
+
+  useEffect(() => {
+    applyViewportModeToDocument(viewportMode);
+  }, [viewportMode]);
+
+  const handleChangeViewportMode = useCallback((nextMode: ViewportMode) => {
+    setViewportMode(nextMode);
+    saveViewportMode(nextMode);
+    applyViewportModeToDocument(nextMode);
+  }, []);
+
+  const viewportContextValue = useMemo(
+    () => ({
+      viewportMode,
+      isMobileMode,
+      setViewportMode: handleChangeViewportMode,
+    }),
+    [viewportMode, isMobileMode, handleChangeViewportMode]
+  );
   const [discordSync, setDiscordSync] = useState<DiscordSyncSnapshot | null>(
     () =>
       initial.activeTournamentId
@@ -4104,7 +4137,14 @@ export default function App() {
           <div className="tc-liquid-orb tc-liquid-orb-cyan" />
         </div>
       )}
-      <div className="tc-app-shell relative flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-[#07040c] text-slate-100 md:max-w-none">
+      <ViewportModeContext.Provider value={viewportContextValue}>
+      <div
+        className={`tc-app-shell relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#07040c] text-slate-100 ${
+          isMobileMode
+            ? 'mx-auto max-w-[430px] border-x border-[#2d1b4e]/60 shadow-2xl'
+            : 'max-w-none md:max-w-none'
+        }`}
+      >
       <input
         ref={emptyImportInputRef}
         type="file"
@@ -4120,6 +4160,8 @@ export default function App() {
         roleMode={effectiveRoleMode}
         uiMode={uiMode}
         onChangeUiMode={handleChangeUiMode}
+        viewportMode={viewportMode}
+        onChangeViewportMode={handleChangeViewportMode}
         user={user}
         gmailAccount={gmailAccount}
         discordAccount={discordAccount}
@@ -4186,7 +4228,13 @@ export default function App() {
       ) : (
         <div className="relative z-10 flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
           {/* Fixed Two-Row Mobile Top Bar Contract */}
-          <header className="tc-header sticky top-0 shrink-0 z-30 flex w-full flex-col gap-2 rounded-none border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]">
+          <header
+            className={`tc-header sticky top-0 shrink-0 z-30 flex w-full flex-col gap-2 rounded-none border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
+              isMobileMode
+                ? ''
+                : 'md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]'
+            }`}
+          >
             {/* Row 1: Navigation, Breadcrumb & Primary Tournament Actions */}
             <div className="flex w-full min-w-0 items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -4222,6 +4270,38 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleChangeViewportMode(
+                      isMobileMode ? 'desktop' : 'mobile'
+                    )
+                  }
+                  title={
+                    isMobileMode
+                      ? 'Switch to Desktop widescreen mode'
+                      : 'Switch to Mobile layout mode'
+                  }
+                  aria-label={
+                    isMobileMode
+                      ? 'Switch to Desktop layout'
+                      : 'Switch to Mobile layout'
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 touch-manipulation ${
+                    isMobileMode
+                      ? 'border-sky-500/40 bg-sky-500/12 text-sky-300 hover:bg-sky-500/20'
+                      : 'border-white/10 bg-[#121722] text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {isMobileMode ? (
+                    <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Monitor className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className={isMobileMode ? 'hidden' : 'hidden md:inline'}>
+                    {isMobileMode ? 'Mobile' : 'Desktop'}
+                  </span>
+                </button>
                 {isViewOnly ? (
                   <button
                     type="button"
@@ -4442,7 +4522,11 @@ export default function App() {
         {/* Fixed-Viewport Main Workspace Content */}
         <main
           className={`flex flex-1 min-h-0 w-full max-w-full flex-col overflow-hidden ${
-            activeTab === 'poster' ? 'p-0' : 'px-3 py-2 md:px-4 md:py-3 lg:px-8'
+            activeTab === 'poster'
+              ? 'p-0'
+              : isMobileMode
+                ? 'px-3 py-2'
+                : 'px-3 py-2 md:px-4 md:py-3 lg:px-8'
           }`}
         >
           {urlSession.mode === 'operator' && operatorAuthState === 'revoked' && (
@@ -4767,7 +4851,11 @@ export default function App() {
           return (
             <nav
               aria-label="Workspace navigation"
-              className="tc-bottom-nav sticky bottom-0 shrink-0 z-30 w-full rounded-none border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] md:pt-2 md:pb-[max(0.6rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]"
+              className={`tc-bottom-nav sticky bottom-0 shrink-0 z-30 w-full rounded-none border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] ${
+                isMobileMode
+                  ? ''
+                  : 'md:pt-2 md:pb-[max(0.6rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]'
+              }`}
             >
               <div
                 className="tc-bottom-nav-grid relative grid items-center"
@@ -4795,14 +4883,22 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveTab(item.id)}
-                      className={`tc-bottom-tab relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] py-1.5 px-1 select-none touch-manipulation md:flex-row md:gap-2 md:py-2.5 md:px-3 ${
+                      className={`tc-bottom-tab relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] py-1.5 px-1 select-none touch-manipulation ${
+                        isMobileMode
+                          ? ''
+                          : 'md:flex-row md:gap-2 md:py-2.5 md:px-3'
+                      } ${
                         isActive
                           ? 'tc-bottom-tab-active text-amber-400'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       <Icon className="tc-bottom-tab-icon h-4 w-4 shrink-0" />
-                      <span className="tc-bottom-tab-label w-full truncate text-center text-[10px] font-medium leading-tight md:w-auto md:text-xs">
+                      <span
+                        className={`tc-bottom-tab-label w-full truncate text-center text-[10px] font-medium leading-tight ${
+                          isMobileMode ? '' : 'md:w-auto md:text-xs'
+                        }`}
+                      >
                         {item.label}
                       </span>
                     </button>
@@ -4978,6 +5074,7 @@ export default function App() {
           eliminationAlert={activeEliminationAlert}
         />
       )}
+      </ViewportModeContext.Provider>
     </>
   );
 }

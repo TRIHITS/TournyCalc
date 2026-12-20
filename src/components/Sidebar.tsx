@@ -11,8 +11,10 @@ import {
   Layers,
   LogIn,
   LogOut,
+  Monitor,
   Plus,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
   Trophy,
   Users,
@@ -32,6 +34,10 @@ import {
   TournyUiMode,
   UI_MODE_OPTIONS,
 } from '../utils/uiMode';
+import {
+  VIEWPORT_MODE_OPTIONS,
+  ViewportMode,
+} from '../utils/viewportMode';
 
 interface SidebarProps {
   tournaments: Tournament[];
@@ -40,6 +46,8 @@ interface SidebarProps {
   roleMode?: ShareLinkMode;
   uiMode: TournyUiMode;
   onChangeUiMode: (mode: TournyUiMode) => void;
+  viewportMode: ViewportMode;
+  onChangeViewportMode: (mode: ViewportMode) => void;
   user: User | null;
   gmailAccount: GmailLinkedAccount | null;
   discordAccount?: DiscordOrganizerAccount | null;
@@ -63,6 +71,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   roleMode = 'admin',
   uiMode,
   onChangeUiMode,
+  viewportMode,
+  onChangeViewportMode,
   user,
   gmailAccount,
   discordAccount = null,
@@ -310,7 +320,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* UI Mode + Sample Loader + Data Setup + Account Footer */}
       {isOwnerMode ? (
-        <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2">
+        <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2.5">
+          <div className="space-y-1.5">
+            <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              LAYOUT VIEW
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Layout view"
+              className="grid grid-cols-2 gap-1.5 rounded-lg border border-white/10 bg-[#0B0E14] p-1"
+            >
+              {VIEWPORT_MODE_OPTIONS.map((opt) => {
+                const isActive = viewportMode === opt.id;
+                const Icon = opt.id === 'desktop' ? Monitor : Smartphone;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => onChangeViewportMode(opt.id)}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               UI MODE
@@ -480,7 +523,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
       ) : (
-        <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
+        <div className="shrink-0 border-t border-white/[0.08] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2">
+          <div className="space-y-1.5">
+            <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              LAYOUT VIEW
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Layout view"
+              className="grid grid-cols-2 gap-1.5 rounded-lg border border-white/10 bg-[#0B0E14] p-1"
+            >
+              {VIEWPORT_MODE_OPTIONS.map((opt) => {
+                const isActive = viewportMode === opt.id;
+                const Icon = opt.id === 'desktop' ? Monitor : Smartphone;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => onChangeViewportMode(opt.id)}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
             UI MODE
           </p>

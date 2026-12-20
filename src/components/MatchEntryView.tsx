@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useViewportMode } from './ViewportModeContext';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -187,6 +188,7 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
   externalAliveShape,
   onAliveTrackerSync,
 }) => {
+  const { isMobileMode } = useViewportMode();
   const scoped = useMemo(
     () => getScopedTeamsAndMatches(tournament),
     [tournament]
@@ -1120,7 +1122,13 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
 
       {/* Scrollable Mobile Squad Score Cards / Responsive Desktop Multi-Column Grid */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-0.5">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start">
+        <div
+          className={
+            isMobileMode
+              ? 'grid grid-cols-1 gap-2 items-start content-start'
+              : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start'
+          }
+        >
         {sortedTeams.map((team) => {
           const entry = activeMatch.entries[team.id] ?? {
             teamId: team.id,
@@ -1589,7 +1597,9 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
       {/* Quick Add Score Modal */}
       {quickModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4"
+          className={`fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs ${
+            isMobileMode ? '' : 'sm:items-center sm:p-4'
+          }`}
           onClick={() => setQuickModalOpen(false)}
         >
           <div
@@ -1597,9 +1607,15 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
             aria-modal="true"
             aria-label="Quick add match score"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-[#121722] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 sm:rounded-2xl sm:border sm:pb-4"
+            className={`w-full max-w-md rounded-t-3xl border-t border-white/15 bg-[#121722] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 ${
+              isMobileMode ? '' : 'sm:rounded-2xl sm:border sm:pb-4'
+            }`}
           >
-            <div className="mx-auto h-1 w-10 rounded-full bg-white/20 sm:hidden" />
+            <div
+              className={`mx-auto h-1 w-10 rounded-full bg-white/20 ${
+                isMobileMode ? '' : 'sm:hidden'
+              }`}
+            />
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
                 Quick Add Score (Match {activeMatch.number})
