@@ -117,7 +117,7 @@ export const TournamentSetupWizard: React.FC<TournamentSetupWizardProps> = ({
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto bg-[#0B0E14] px-3 py-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-none rounded-2xl border border-white/[0.1] bg-[#121722] shadow-2xl overflow-hidden md:mx-auto md:max-w-md">
+      <div className="w-full max-w-none rounded-2xl border border-white/[0.1] bg-[#121722] shadow-2xl overflow-hidden md:mx-auto md:max-w-2xl lg:max-w-3xl">
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#0F131C] px-4 py-3.5">
           <div className="flex items-center gap-3 min-w-0">

@@ -146,9 +146,11 @@ export function sanitizeBroadcastOverlayState(
         : base.aliveShape,
     activeMatchId: matchIdRaw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128),
     aliveByTeam:
-      d.aliveByTeam !== undefined
-        ? sanitizeAliveByTeamMap(d.aliveByTeam)
-        : sanitizeAliveByTeamMap(base.aliveByTeam),
+      d.playerStatuses !== undefined
+        ? sanitizeAliveByTeamMap(d.playerStatuses)
+        : d.aliveByTeam !== undefined
+          ? sanitizeAliveByTeamMap(d.aliveByTeam)
+          : sanitizeAliveByTeamMap(base.aliveByTeam),
     fxVines: typeof d.fxVines === 'boolean' ? d.fxVines : base.fxVines,
     fxDragon: typeof d.fxDragon === 'boolean' ? d.fxDragon : base.fxDragon,
     fxCyber: typeof d.fxCyber === 'boolean' ? d.fxCyber : base.fxCyber,
@@ -210,8 +212,23 @@ export interface BroadcastStandingRow12 {
   totalKills: number;
   totalPoints: number;
   booyahs: number;
+  /** Exact ordered 1-to-1 slots: [statusP1, statusP2, statusP3, statusP4] */
+  playerStatuses: BroadcastPlayerSlots;
+  /** Exact ordered 1-to-1 player IGNs matching playerStatuses indices 0..3 */
+  playerNames: [string, string, string, string];
+  /** Legacy alias kept equal to playerStatuses */
   aliveSlots: BroadcastPlayerSlots;
   isWiped: boolean;
+}
+
+export function getOrderedSquadPlayerNames(team: Team): [string, string, string, string] {
+  const list = Array.isArray(team.players) ? team.players : [];
+  return [
+    list[0]?.trim() || 'Player 1',
+    list[1]?.trim() || 'Player 2',
+    list[2]?.trim() || 'Player 3',
+    list[3]?.trim() || 'Player 4',
+  ];
 }
 
 export function resolveActiveOverlayMatch(
@@ -231,7 +248,7 @@ export function computeOverlayStandings12(
   tournament: Tournament,
   standings: TeamStanding[],
   activeMatchId: string,
-  aliveByTeam: Record<string, BroadcastPlayerSlots>
+  playerStatusesMap: Record<string, BroadcastPlayerSlots>
 ): BroadcastStandingRow12[] {
   const match = resolveActiveOverlayMatch(tournament, activeMatchId);
   const rows: BroadcastStandingRow12[] = [];
@@ -243,11 +260,11 @@ export function computeOverlayStandings12(
       matchEntry && typeof matchEntry.kills === 'number'
         ? Math.max(0, matchEntry.kills)
         : 0;
-    const rawSlots = aliveByTeam[st.team.id];
-    const aliveSlots = rawSlots
+    const rawSlots = playerStatusesMap[st.team.id];
+    const playerStatuses = rawSlots
       ? sanitizeAliveSlots(rawSlots)
       : ([...DEFAULT_ALIVE_SLOTS] as BroadcastPlayerSlots);
-    const isWiped = aliveSlots.every((s) => s === 'eliminated');
+    const isWiped = playerStatuses.every((s) => s === 'eliminated');
     const cleanTag = (st.team.tag || st.team.name || `T${st.team.slot}`)
       .trim()
       .slice(0, 6)
@@ -261,7 +278,9 @@ export function computeOverlayStandings12(
       totalKills: st.totalKills,
       totalPoints: st.totalPts,
       booyahs: st.booyahs,
-      aliveSlots,
+      playerStatuses,
+      playerNames: getOrderedSquadPlayerNames(st.team),
+      aliveSlots: playerStatuses,
       isWiped,
     });
   }
@@ -303,6 +322,7 @@ function buildCompactFirestorePayload(
     layout: clean.layout,
     aliveShape: clean.aliveShape,
     activeMatchId: clean.activeMatchId,
+    playerStatuses: clean.aliveByTeam,
     aliveByTeam: clean.aliveByTeam,
     fxVines: clean.fxVines,
     fxDragon: clean.fxDragon,

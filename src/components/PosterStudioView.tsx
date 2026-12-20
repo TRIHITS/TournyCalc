@@ -1012,7 +1012,7 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
   const downloadFilename = `${safeSlug}-poster.png`;
 
   return (
-    <div className="flex flex-1 h-full min-h-0 max-h-[100dvh] w-full flex-col overflow-hidden bg-[#07040c]">
+    <div className="flex flex-1 h-full min-h-0 max-h-[100dvh] w-full flex-col lg:flex-row overflow-hidden bg-[#07040c]">
       <input
         ref={bgInputRef}
         type="file"
@@ -1049,8 +1049,8 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
         onChange={handleUploadCustomFont}
       />
 
-      {/* TOP HALF (50% of workspace): Interactive Drag-and-Drop Canvas */}
-      <section className="relative flex h-1/2 min-h-0 w-full flex-col overflow-hidden border-b border-[#2d1b4e]">
+      {/* TOP HALF (50% mobile) / LEFT STAGE (desktop): Interactive Drag-and-Drop Canvas */}
+      <section className="relative flex h-1/2 min-h-0 w-full flex-col overflow-hidden border-b border-[#2d1b4e] lg:h-full lg:flex-1 lg:w-auto lg:border-b-0 lg:border-r">
         {/* Top Toolbar */}
         <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#120b20] px-2 py-1.5">
           {/* Aspect Ratio Switcher */}
@@ -1169,8 +1169,8 @@ export const PosterStudioView: React.FC<PosterStudioViewProps> = ({
         )}
       </section>
 
-      {/* BOTTOM HALF (50% of workspace): Compact 3-Tab Control Dock */}
-      <section className="flex h-1/2 min-h-0 w-full flex-col overflow-hidden bg-[#0f111a]">
+      {/* BOTTOM HALF (50% mobile) / RIGHT DOCK (desktop): Compact 3-Tab Control Dock */}
+      <section className="flex h-1/2 min-h-0 w-full flex-col overflow-hidden bg-[#0f111a] lg:h-full lg:w-[400px] xl:w-[460px] lg:shrink-0">
         {/* 3 Compact Dock Tabs */}
         <div className="grid shrink-0 grid-cols-3 border-b border-white/[0.08] bg-[#130c22]">
           {(

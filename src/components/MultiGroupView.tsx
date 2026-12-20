@@ -505,7 +505,7 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
           </div>
 
           {/* Per-Group Limit (6-12) & Lobby Cap (12-24) */}
-          <div className="grid grid-cols-1 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 lg:gap-4">
             <div className="rounded-lg border border-white/[0.08] bg-[#0B0E14] p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-300">
@@ -606,7 +606,7 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 lg:gap-4">
             {matchLobbyOptions.map((lobby, idx) => {
               const lobbyMatch = tournament.matches.find(
                 (m) => m.groupId === lobby.id
@@ -710,7 +710,7 @@ export const MultiGroupView: React.FC<MultiGroupViewProps> = ({
       )}
 
       {/* Group Cards (Groups A, B, C, D + Grand Finals) */}
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {tournament.groups.map((grp) => {
           const grpStandings = standingsByGroup.get(grp.id) ?? [];
           const isIgnoredGroupD =

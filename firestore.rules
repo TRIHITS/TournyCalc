@@ -820,7 +820,7 @@ service cloud.firestore {
           'auraColor', 'petalTint', 'casterName', 'socialText', 'bgMode', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'shareId', 'layout', 'aliveShape', 'activeMatchId', 'aliveByTeam',
+          'shareId', 'layout', 'aliveShape', 'activeMatchId', 'aliveByTeam', 'playerStatuses',
           'fxVines', 'fxDragon', 'fxCyber', 'fxRetro',
           'auraColor', 'petalTint', 'casterName', 'socialText', 'bgMode',
           'lastOperatorProofId', 'updatedAt'
@@ -835,6 +835,7 @@ service cloud.firestore {
         && data.activeMatchId.size() <= 128
         && data.aliveByTeam is map
         && data.aliveByTeam.size() <= 64
+        && (!('playerStatuses' in data) || (data.playerStatuses is map && data.playerStatuses.size() <= 64))
         && data.fxVines is bool
         && data.fxDragon is bool
         && data.fxCyber is bool

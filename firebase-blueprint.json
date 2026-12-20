@@ -365,6 +365,7 @@
         "aliveShape": { "type": "string", "enum": ["heart", "diamond", "shield", "helmet"] },
         "activeMatchId": { "type": "string", "maxLength": 128 },
         "aliveByTeam": { "type": "object" },
+        "playerStatuses": { "type": "object", "description": "Ordered 4-item array per squad: [statusP1, statusP2, statusP3, statusP4]" },
         "fxVines": { "type": "boolean" },
         "fxDragon": { "type": "boolean" },
         "fxCyber": { "type": "boolean" },

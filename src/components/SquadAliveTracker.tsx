@@ -538,7 +538,7 @@ export const AliveShapeSelectorBar: React.FC<AliveShapeSelectorBarProps> = ({
       role="group"
       aria-label="Squad alive tracker indicator shape"
     >
-      <div className="grid w-full grid-cols-4 gap-1">
+      <div className="grid w-full grid-cols-2 gap-1 min-[410px]:grid-cols-4">
         {ALIVE_SHAPE_OPTIONS.map((opt) => {
           const active = shape === opt.id;
           return (
@@ -549,7 +549,7 @@ export const AliveShapeSelectorBar: React.FC<AliveShapeSelectorBarProps> = ({
               onClick={() => onChange(opt.id)}
               title={opt.label}
               aria-pressed={active}
-              className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition-all whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
                 active
                   ? 'bg-gradient-to-b from-amber-400/25 to-amber-500/10 text-amber-200 border border-amber-400/55 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
                   : 'border border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
@@ -562,7 +562,7 @@ export const AliveShapeSelectorBar: React.FC<AliveShapeSelectorBarProps> = ({
                   active ? 'opacity-100' : 'opacity-70'
                 }`}
               />
-              <span className="truncate">{opt.shortLabel}</span>
+              <span>{opt.shortLabel}</span>
             </button>
           );
         })}
@@ -600,9 +600,9 @@ export const SquadAliveTrackerRow: React.FC<SquadAliveTrackerRowProps> = ({
   const isWiped = aliveCount === 0 && knockedCount === 0;
 
   return (
-    <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-      {/* Left: 4 Unboxed Floating Volumetric 3D Status Icons */}
-      <div className="flex items-center gap-2">
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
+      {/* Left: 4 Unboxed Floating Volumetric 3D Status Icons (1-to-1 with P1..P4) */}
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
         {([0, 1, 2, 3] as const).map((idx) => {
           const st = states[idx];
           const pName = players[idx]?.trim() || `Player ${idx + 1}`;
@@ -621,8 +621,8 @@ export const SquadAliveTrackerRow: React.FC<SquadAliveTrackerRowProps> = ({
               data-alive-3d="true"
               disabled={readOnly}
               onClick={() => onTapSlot(idx)}
-              aria-label={`${teamName} ${pName}: ${stateLabel}. Tap to cycle status.`}
-              title={`${pName} (${stateLabel})`}
+              aria-label={`${teamName} P${idx + 1} ${pName}: ${stateLabel}. Tap to cycle status.`}
+              title={`P${idx + 1}: ${pName} (${stateLabel})`}
               className={`tc-alive-btn tc-alive-shape-${shape} tc-alive-state-${st} relative flex h-8 w-8 items-center justify-center border-0 bg-transparent p-0 select-none focus:outline-none ${
                 readOnly ? 'cursor-default' : 'cursor-pointer'
               }`}
@@ -652,7 +652,7 @@ export const SquadAliveTrackerRow: React.FC<SquadAliveTrackerRowProps> = ({
             data-alive-3d="true"
             onClick={onReviveAllKnocked}
             title="Revive all knocked players back to Alive"
-            className="tc-revive-btn ml-0.5 inline-flex items-center gap-1 rounded-md border border-emerald-400/60 bg-gradient-to-b from-emerald-500/30 to-emerald-700/25 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200 shadow-[0_0_12px_rgba(34,197,94,0.35)] hover:from-emerald-400/40 hover:text-white active:scale-95 transition-all whitespace-nowrap"
+            className="tc-revive-btn inline-flex items-center gap-1 rounded-md border border-emerald-400/60 bg-gradient-to-b from-emerald-500/30 to-emerald-700/25 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200 shadow-[0_0_12px_rgba(34,197,94,0.35)] hover:from-emerald-400/40 hover:text-white active:scale-95 transition-all whitespace-nowrap"
           >
             <HeartPulse className="h-3 w-3 text-emerald-300 shrink-0" />
             <span>Revive</span>
@@ -661,20 +661,20 @@ export const SquadAliveTrackerRow: React.FC<SquadAliveTrackerRowProps> = ({
       </div>
 
       {/* Right: Compact Live Squad Status Pill */}
-      <div className="flex items-center gap-1 shrink-0 font-mono-num">
+      <div className="flex flex-wrap items-center gap-1 shrink-0 font-mono-num">
         {isWiped ? (
-          <span className="rounded border border-white/10 bg-[#090B10] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 shadow-inner">
+          <span className="rounded border border-white/10 bg-[#090B10] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 shadow-inner whitespace-nowrap">
             Wiped
           </span>
         ) : (
-          <div className="flex items-center gap-1 text-[10px] font-bold">
+          <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
             {aliveCount > 0 && (
-              <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+              <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-rose-300 whitespace-nowrap">
                 {aliveCount} Alive
               </span>
             )}
             {knockedCount > 0 && (
-              <span className="rounded border border-emerald-500/45 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+              <span className="rounded border border-emerald-500/45 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300 whitespace-nowrap">
                 {knockedCount} Knock
               </span>
             )}

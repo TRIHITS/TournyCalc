@@ -91,7 +91,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
   return (
     <div className="flex flex-1 min-h-0 w-full flex-col overflow-hidden gap-2">
       {/* Pinned Top MVP Highlight Card */}
-      <div className="tc-cyber-stat shrink-0 flex flex-col gap-2.5 rounded-xl border border-amber-500/30 bg-[#121722] p-3">
+      <div className="tc-cyber-stat shrink-0 flex flex-col gap-2.5 rounded-xl border border-amber-500/30 bg-[#121722] p-3 md:flex-row md:items-center md:justify-between md:px-4">
         <div className="flex items-center gap-2.5 min-w-0">
           {leader ? (
             <SquadLogoBadge
@@ -136,7 +136,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 md:flex md:shrink-0 md:items-center">
           <button
             type="button"
             onClick={handleCopyMvpText}
@@ -165,7 +165,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
 
       {/* Scrollable Top Fraggers List — ZERO Horizontal Scrolling */}
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#121722]">
-        <div className="sticky top-0 z-10 grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] items-center gap-1.5 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="sticky top-0 z-10 grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] md:grid-cols-[3rem_minmax(0,1fr)_9rem_5rem] items-center gap-1.5 md:gap-3 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 md:px-4 md:py-2.5 text-[10px] md:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           <div className="font-mono-num">#</div>
           <div className="truncate">Player IGN · Role · Squad</div>
           <div className="text-right font-mono-num">KPM / Share</div>
@@ -182,7 +182,7 @@ export const MvpLeaderboardView: React.FC<MvpLeaderboardViewProps> = ({
             mvpRows.map((row) => (
               <div
                 key={`${row.team.id}-${row.playerName}`}
-                className={`grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] items-center gap-1.5 px-2.5 py-2.5 hover:bg-white/[0.02] ${
+                className={`grid grid-cols-[2.1rem_minmax(0,1fr)_4.6rem_3.4rem] md:grid-cols-[3rem_minmax(0,1fr)_9rem_5rem] items-center gap-1.5 md:gap-3 px-2.5 py-2.5 md:px-4 hover:bg-white/[0.02] ${
                   row.rank === 1
                     ? 'tc-rank-row-1 bg-amber-500/[0.05]'
                     : row.rank === 2

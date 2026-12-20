@@ -3962,8 +3962,8 @@ export default function App() {
             onExit={handleDismissSharedPreview}
           />
         ) : (
-          <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
-            <div className="w-full rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
+          <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:max-w-none">
+            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
               <Radio className="mx-auto h-8 w-8 text-amber-400 animate-pulse" />
               <h1 className="font-display text-base font-bold text-slate-100">
                 {liveShareMeta.error
@@ -3994,8 +3994,8 @@ export default function App() {
   if (isSharedMode && !displayedTournament && urlSession.tourneyId) {
     return (
       <>
-        <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
-          <div className="w-full rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
+        <div className="flex h-[100dvh] w-full max-w-none flex-col items-center justify-center bg-[#07040c] px-6 text-center text-slate-100 md:max-w-none">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121722] p-6 space-y-3">
             <Radio className="mx-auto h-8 w-8 text-emerald-400 animate-pulse" />
             <h1 className="font-display text-base font-bold text-slate-100">
               {liveShareMeta.error
@@ -4104,7 +4104,7 @@ export default function App() {
           <div className="tc-liquid-orb tc-liquid-orb-cyan" />
         </div>
       )}
-      <div className="tc-app-shell relative flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-[#07040c] text-slate-100 md:mx-auto md:max-w-md md:border-x md:border-[#2d1b4e]/60">
+      <div className="tc-app-shell relative flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-[#07040c] text-slate-100 md:max-w-none">
       <input
         ref={emptyImportInputRef}
         type="file"
@@ -4186,7 +4186,7 @@ export default function App() {
       ) : (
         <div className="relative z-10 flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
           {/* Fixed Two-Row Mobile Top Bar Contract */}
-          <header className="tc-header sticky top-0 shrink-0 z-30 flex w-full flex-col gap-2 rounded-none border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+          <header className="tc-header sticky top-0 shrink-0 z-30 flex w-full flex-col gap-2 rounded-none border-b border-white/[0.08] bg-[#0B0E14] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]">
             {/* Row 1: Navigation, Breadcrumb & Primary Tournament Actions */}
             <div className="flex w-full min-w-0 items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -4202,18 +4202,20 @@ export default function App() {
                 {displayedTournament ? (
                   <nav
                     aria-label="Breadcrumb"
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-xs"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-xs overflow-hidden"
                   >
-                    <span className="truncate font-medium text-slate-200">
+                    <span className="hidden min-[430px]:inline truncate font-medium text-slate-200 max-w-[45%]">
                       {displayedTournament.name}
                     </span>
-                    <span className="text-slate-600 shrink-0">/</span>
-                    <span className="font-semibold text-amber-400 whitespace-nowrap shrink-0">
+                    <span className="hidden min-[430px]:inline text-slate-600 shrink-0">
+                      /
+                    </span>
+                    <span className="flex-1 min-w-0 truncate font-semibold text-amber-400">
                       {TAB_LABELS[activeTab]}
                     </span>
                   </nav>
                 ) : (
-                  <span className="truncate text-xs font-medium text-slate-400">
+                  <span className="flex-1 min-w-0 truncate text-xs font-medium text-slate-400">
                     No Active Tournament
                   </span>
                 )}
@@ -4440,7 +4442,7 @@ export default function App() {
         {/* Fixed-Viewport Main Workspace Content */}
         <main
           className={`flex flex-1 min-h-0 w-full max-w-full flex-col overflow-hidden ${
-            activeTab === 'poster' ? 'p-0' : 'px-3 py-2'
+            activeTab === 'poster' ? 'p-0' : 'px-3 py-2 md:px-4 md:py-3 lg:px-8'
           }`}
         >
           {urlSession.mode === 'operator' && operatorAuthState === 'revoked' && (
@@ -4765,7 +4767,7 @@ export default function App() {
           return (
             <nav
               aria-label="Workspace navigation"
-              className="tc-bottom-nav sticky bottom-0 shrink-0 z-30 w-full rounded-none border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))]"
+              className="tc-bottom-nav sticky bottom-0 shrink-0 z-30 w-full rounded-none border-t border-white/[0.08] bg-[#0F131C] px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] md:pt-2 md:pb-[max(0.6rem,env(safe-area-inset-bottom))] md:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1rem,env(safe-area-inset-right))] lg:pl-[max(2rem,env(safe-area-inset-left))] lg:pr-[max(2rem,env(safe-area-inset-right))]"
             >
               <div
                 className="tc-bottom-nav-grid relative grid items-center"
@@ -4793,14 +4795,14 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveTab(item.id)}
-                      className={`tc-bottom-tab relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] py-1.5 px-1 select-none touch-manipulation ${
+                      className={`tc-bottom-tab relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] py-1.5 px-1 select-none touch-manipulation md:flex-row md:gap-2 md:py-2.5 md:px-3 ${
                         isActive
                           ? 'tc-bottom-tab-active text-amber-400'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       <Icon className="tc-bottom-tab-icon h-4 w-4 shrink-0" />
-                      <span className="tc-bottom-tab-label w-full truncate text-center text-[10px] font-medium leading-tight">
+                      <span className="tc-bottom-tab-label w-full truncate text-center text-[10px] font-medium leading-tight md:w-auto md:text-xs">
                         {item.label}
                       </span>
                     </button>

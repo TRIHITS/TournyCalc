@@ -74,7 +74,7 @@ const StandingsTable12: React.FC<{
   return (
     <div
       data-broadcast-dark="true"
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border-2 ${panelBg}`}
+      className={`flex h-full w-full flex-col rounded-xl border-2 ${panelBg}`}
       style={{
         borderColor: auraColor,
         boxShadow: `0 0 18px ${auraColor}44, inset 0 1px 0 rgba(255,255,255,0.2)`,
@@ -82,7 +82,7 @@ const StandingsTable12: React.FC<{
     >
       {/* Header ribbon */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2"
+        className="flex shrink-0 items-center justify-between gap-2 rounded-t-[10px] border-b px-3.5 py-2"
         style={{
           borderBottomColor: `${auraColor}66`,
           background: `linear-gradient(90deg, ${auraColor}30 0%, rgba(15,23,42,0.95) 60%, rgba(251,191,36,0.18) 100%)`,
@@ -186,29 +186,61 @@ const StandingsTable12: React.FC<{
                 </span>
 
                 <div
-                  className="flex items-center justify-center gap-[2px]"
-                  aria-label={`${row.tag} alive status`}
+                  className="grid grid-cols-4 items-center justify-items-center gap-[2px]"
+                  aria-label={`${row.tag} player alive status P1 to P4`}
                 >
-                  {row.aliveSlots.map((slotState, idx) => {
+                  {row.playerStatuses.map((slotState, idx) => {
                     const isElim = slotState === 'eliminated';
                     const isKnocked = slotState === 'knocked';
+                    const playerIgn = row.playerNames[idx] || `Player ${idx + 1}`;
+                    const statusText = isElim
+                      ? 'OUT'
+                      : isKnocked
+                        ? 'KNOCKED'
+                        : 'ALIVE';
+                    const tooltipText = `P${idx + 1}: ${playerIgn} — ${statusText}`;
                     return (
                       <span
                         key={idx}
                         data-alive-3d="true"
-                        className={`inline-flex items-center justify-center transition-all ${
-                          isElim
-                            ? 'opacity-28 grayscale brightness-50 scale-90'
-                            : isKnocked
-                              ? 'animate-pulse drop-shadow-[0_0_5px_rgba(34,197,94,0.85)]'
-                              : 'drop-shadow-[0_0_5px_rgba(255,255,255,0.45)]'
-                        }`}
+                        title={tooltipText}
+                        aria-label={tooltipText}
+                        className="group relative inline-flex h-[24px] w-[24px] items-center justify-center"
                       >
-                        <AliveIndicatorSvg
-                          shape={shape}
-                          state={slotState}
-                          className={iconSize}
-                        />
+                        <span
+                          className={`inline-flex items-center justify-center transition-all ${
+                            isElim
+                              ? 'opacity-28 grayscale brightness-50 scale-90'
+                              : isKnocked
+                                ? 'animate-pulse drop-shadow-[0_0_6px_rgba(34,197,94,0.9)]'
+                                : 'drop-shadow-[0_0_5px_rgba(255,255,255,0.45)]'
+                          }`}
+                        >
+                          <AliveIndicatorSvg
+                            shape={shape}
+                            state={slotState}
+                            className={iconSize}
+                          />
+                        </span>
+                        <span
+                          role="tooltip"
+                          className={`pointer-events-none absolute bottom-full z-40 mb-1.5 hidden whitespace-nowrap rounded-md border border-amber-400/60 bg-[#070a12] px-2 py-0.5 font-mono-num text-[11px] font-bold text-white shadow-xl group-hover:block ${
+                            idx >= 2 ? 'right-0' : 'left-0'
+                          }`}
+                        >
+                          P{idx + 1}: {playerIgn}
+                          <span
+                            className={`ml-1.5 text-[10px] ${
+                              isElim
+                                ? 'text-rose-400'
+                                : isKnocked
+                                  ? 'text-emerald-300'
+                                  : 'text-amber-300'
+                            }`}
+                          >
+                            {statusText}
+                          </span>
+                        </span>
                       </span>
                     );
                   })}
@@ -325,6 +357,16 @@ export const BroadcastOverlay16x9: React.FC<BroadcastOverlay16x9Props> = ({
   );
 
   const teamsAlive = useMemo(() => countTeamsAlive(rows12), [rows12]);
+  const playersAlive = useMemo(
+    () =>
+      rows12.reduce(
+        (sum, r) =>
+          sum + r.playerStatuses.filter((s) => s !== 'eliminated').length,
+        0
+      ),
+    [rows12]
+  );
+  const totalPlayers = rows12.length * 4 || 48;
   const isChroma = overlayState.bgMode === 'green';
   const auraColor = overlayState.auraColor || '#10b981';
 
@@ -386,11 +428,31 @@ export const BroadcastOverlay16x9: React.FC<BroadcastOverlay16x9Props> = ({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-1">
-            <Flame className="h-4 w-4 text-amber-400 shrink-0" />
-            <span className="font-mono-num text-[14px] font-black uppercase tracking-widest text-amber-200 whitespace-nowrap">
-              {overlayState.socialText || 'FOLLOW NOW FB / YT / IG'}
-            </span>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <div
+              className="pointer-events-auto flex items-center gap-2 rounded-lg border px-3 py-1 font-mono-num text-[13px] font-black uppercase tracking-wider text-white"
+              style={{
+                borderColor: `${auraColor}99`,
+                backgroundColor: `${auraColor}24`,
+              }}
+              title="Live Teams & Players Alive"
+            >
+              <Users className="h-3.5 w-3.5 shrink-0" style={{ color: auraColor }} />
+              <span>
+                {teamsAlive}/{rows12.length || 12} TEAMS
+              </span>
+              <span className="text-white/40">•</span>
+              <span className="text-amber-200">
+                {playersAlive}/{totalPlayers} ALIVE
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-1">
+              <Flame className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="font-mono-num text-[14px] font-black uppercase tracking-widest text-amber-200 whitespace-nowrap">
+                {overlayState.socialText || 'FOLLOW NOW FB / YT / IG'}
+              </span>
+            </div>
           </div>
         </header>
 

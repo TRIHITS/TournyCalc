@@ -552,51 +552,51 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         )}
 
         {/* Compact 4-Column Single-Row KPI Strip */}
-        <div className="grid grid-cols-4 gap-1.5">
-          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
-            <div className="text-[10px] font-medium text-slate-400 truncate">
+        <div className="grid grid-cols-4 gap-1.5 md:gap-3">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 md:px-4 md:py-2.5 min-w-0">
+            <div className="text-[10px] font-medium text-slate-400 truncate md:text-xs">
               {tournament.format === 'solo_duo' ? 'Slots' : 'Squads'}
             </div>
-            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight">
+            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight md:text-lg">
               {scoped.teams.length}
             </div>
           </div>
 
-          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
-            <div className="text-[10px] font-medium text-slate-400 truncate">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 md:px-4 md:py-2.5 min-w-0">
+            <div className="text-[10px] font-medium text-slate-400 truncate md:text-xs">
               {isCS ? 'Series' : 'Matches'}
             </div>
-            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight">
+            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight md:text-lg">
               {isCS
                 ? tournament.bracket.filter((b) => b.winnerId !== null).length
                 : activeMatches.length}
-              <span className="text-[10px] font-normal text-slate-500">
+              <span className="text-[10px] font-normal text-slate-500 md:text-xs">
                 /{isCS ? tournament.bracket.length : scoped.matches.length}
               </span>
             </div>
           </div>
 
-          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
-            <div className="text-[10px] font-medium text-slate-400 truncate">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 md:px-4 md:py-2.5 min-w-0">
+            <div className="text-[10px] font-medium text-slate-400 truncate md:text-xs">
               {isCS ? 'Rounds' : 'Kills'}
             </div>
-            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight">
+            <div className="font-mono-num text-sm font-bold text-slate-100 leading-tight md:text-lg">
               {totalEliminations}
             </div>
           </div>
 
-          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 min-w-0">
-            <div className="text-[10px] font-medium text-slate-400 truncate">
+          <div className="tc-cyber-stat rounded-lg border border-white/[0.08] bg-[#121722] px-2 py-1.5 md:px-4 md:py-2.5 min-w-0">
+            <div className="text-[10px] font-medium text-slate-400 truncate md:text-xs">
               {rushWinner ? 'Champion' : 'Leader'}
             </div>
-            <div className="tc-cyber-squad-name truncate font-display text-xs font-bold text-amber-400 leading-tight mt-0.5">
+            <div className="tc-cyber-squad-name truncate font-display text-xs font-bold text-amber-400 leading-tight mt-0.5 md:text-base">
               {hasLeader && leader ? leader.team.tag || leader.team.name : 'Pending'}
             </div>
           </div>
         </div>
 
         {/* Search + Overall/Matrix + Sort */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 md:gap-2.5">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
@@ -641,7 +641,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                 onChange={(e) =>
                   setSortMode(e.target.value as StandingsSortMode)
                 }
-                className="max-w-[6.5rem] shrink-0 rounded-lg border border-white/10 bg-[#121722] px-1.5 py-1.5 text-[11px] font-medium text-slate-200 focus:border-amber-500 focus:outline-none"
+                className="max-w-[6.5rem] md:max-w-[9rem] shrink-0 rounded-lg border border-white/10 bg-[#121722] px-1.5 py-1.5 text-[11px] font-medium text-slate-200 focus:border-amber-500 focus:outline-none md:px-2.5 md:text-xs"
               >
                 <option value="official">Official</option>
                 <option value="kills">Kills</option>
@@ -819,7 +819,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 md:grid-cols-4 lg:grid-cols-6 md:gap-2">
                     {activeMatches.map((m) => {
                       const b = bdMap.get(m.id);
                       return (
@@ -853,7 +853,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
             {/* Sticky Responsive Column Header */}
-            <div className="sticky top-0 z-10 grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] items-center gap-1 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="sticky top-0 z-10 grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] md:grid-cols-[3.25rem_minmax(0,1fr)_3.5rem_3.5rem_4rem_4.75rem] items-center gap-1 md:gap-2 border-b border-white/[0.08] bg-[#0F131C] px-2.5 py-2 md:px-4 md:py-2.5 text-[10px] md:text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <div className="font-mono-num">#</div>
               <div className="flex items-center gap-1.5 truncate">
                 <span>Squad</span>
@@ -893,7 +893,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           !isCS &&
                           setExpandedTeamId(isExpanded ? null : row.team.id)
                         }
-                        className={`grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] items-center gap-1 px-2.5 py-2 transition-colors hover:bg-white/[0.03] ${
+                        className={`grid grid-cols-[2.25rem_minmax(0,1fr)_1.6rem_1.6rem_1.9rem_2.5rem] md:grid-cols-[3.25rem_minmax(0,1fr)_3.5rem_3.5rem_4rem_4.75rem] items-center gap-1 md:gap-2 px-2.5 py-2 md:px-4 md:py-2.5 transition-colors hover:bg-white/[0.03] ${
                           !isCS ? 'cursor-pointer' : ''
                         } ${
                           row.rank === 1
@@ -1027,7 +1027,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           <div className="text-[11px] font-medium text-slate-400">
                             Match Breakdown · {row.team.name}
                           </div>
-                          <div className="grid grid-cols-1 gap-1.5">
+                          <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 lg:grid-cols-3 md:gap-2">
                             {row.breakdowns.map((b) => (
                               <div
                                 key={b.matchId}

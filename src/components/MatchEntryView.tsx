@@ -949,12 +949,12 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <select
               aria-label="Select match map"
               value={activeMatch.map}
               onChange={(e) => onUpdateMatchMap(activeMatch.id, e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-500 focus:outline-none"
+              className="min-w-[116px] flex-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-500 focus:outline-none"
             >
               {FREE_FIRE_MAPS.map((mapName) => (
                 <option key={mapName} value={mapName}>
@@ -1118,8 +1118,9 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
         />
       </div>
 
-      {/* Scrollable Mobile Squad Score Cards — ZERO Horizontal Scroll */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-2 pr-0.5">
+      {/* Scrollable Mobile Squad Score Cards / Responsive Desktop Multi-Column Grid */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-0.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start">
         {sortedTeams.map((team) => {
           const entry = activeMatch.entries[team.id] ?? {
             teamId: team.id,
@@ -1423,40 +1424,120 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(team.players?.filter(Boolean).length
-                      ? team.players.filter(Boolean)
-                      : [team.igl || `${team.tag} Player 1`]
-                    ).map((playerName) => (
-                      <label
-                        key={playerName}
-                        className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#0B0E14] px-2.5 py-1.5 text-xs"
-                      >
-                        <span className="truncate font-medium text-slate-200 pr-1.5">
-                          {playerName}
-                        </span>
-                        {readOnly ? (
-                          <span className="font-mono-num text-xs font-semibold text-amber-400">
-                            {entry.playerKills?.[playerName] ?? 0}
-                          </span>
-                        ) : (
-                          <input
-                            type="number"
-                            min={0}
-                            max={40}
-                            value={entry.playerKills?.[playerName] ?? 0}
-                            onChange={(e) =>
-                              handlePlayerKillsChange(
-                                team,
-                                playerName,
-                                parseInt(e.target.value || '0', 10)
-                              )
-                            }
-                            className="w-10 rounded border border-white/10 bg-[#121722] py-0.5 text-center font-mono-num text-xs font-semibold text-amber-400 focus:border-amber-500 focus:outline-none"
-                          />
-                        )}
-                      </label>
-                    ))}
+                  <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
+                    {(() => {
+                      const orderedPlayers: Array<{
+                        key: string;
+                        slotIdx: 0 | 1 | 2 | 3 | null;
+                        playerName: string;
+                      }> = ([0, 1, 2, 3] as const).map((slotIdx) => {
+                        const raw = team.players?.[slotIdx]?.trim();
+                        const playerName =
+                          raw ||
+                          (slotIdx === 0 && team.igl?.trim()
+                            ? team.igl.trim()
+                            : `Player ${slotIdx + 1}`);
+                        return {
+                          key: `slot-${slotIdx}`,
+                          slotIdx,
+                          playerName,
+                        };
+                      });
+                      const extraPlayers = (team.players ?? []).slice(4);
+                      extraPlayers.forEach((rawExtra, extraIdx) => {
+                        const clean = rawExtra?.trim();
+                        if (clean) {
+                          orderedPlayers.push({
+                            key: `extra-${extraIdx}`,
+                            slotIdx: null,
+                            playerName: clean,
+                          });
+                        }
+                      });
+                      return orderedPlayers.map(({ key, slotIdx, playerName }) => {
+                        const slotStatus: PlayerAliveState =
+                          slotIdx !== null ? teamSlots[slotIdx] : 'alive';
+                        const isKnocked = slotStatus === 'knocked';
+                        const isOut = slotStatus === 'eliminated';
+                        const isDimmed = isKnocked || isOut;
+                        return (
+                          <div
+                            key={key}
+                            className={`flex items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-all ${
+                              isDimmed
+                                ? 'border-rose-500/45 bg-rose-950/20 opacity-75'
+                                : 'border-white/[0.06] bg-[#0B0E14]'
+                            }`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              {slotIdx !== null && (
+                                <button
+                                  type="button"
+                                  disabled={readOnly}
+                                  onClick={() =>
+                                    handleTapTrackerSlot(team.id, slotIdx)
+                                  }
+                                  title={`P${slotIdx + 1}: ${playerName} (${
+                                    isOut
+                                      ? 'OUT'
+                                      : isKnocked
+                                        ? 'KNOCKED'
+                                        : 'ALIVE'
+                                  }) — Tap to cycle status`}
+                                  className={`shrink-0 rounded border px-1 py-0.5 font-mono-num text-[9px] font-black leading-none transition-colors ${
+                                    isOut
+                                      ? 'border-rose-500/60 bg-rose-950/60 text-rose-300'
+                                      : isKnocked
+                                        ? 'border-rose-400/70 bg-rose-500/25 text-rose-200'
+                                        : 'border-white/15 bg-[#121722] text-slate-400 hover:border-amber-400/50 hover:text-amber-300'
+                                  } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                                >
+                                  P{slotIdx + 1}
+                                </button>
+                              )}
+                              <span
+                                className={`truncate font-medium ${
+                                  isOut
+                                    ? 'text-slate-400 line-through decoration-rose-500/70'
+                                    : isKnocked
+                                      ? 'text-rose-100'
+                                      : 'text-slate-200'
+                                }`}
+                              >
+                                {playerName}
+                              </span>
+                              {(isKnocked || isOut) && (
+                                <span className="shrink-0 rounded border border-rose-500/70 bg-rose-600/30 px-1 py-0.5 font-mono-num text-[8px] font-black uppercase leading-none tracking-wider text-rose-200">
+                                  {isOut ? 'OUT' : 'KNOCKED'}
+                                </span>
+                              )}
+                            </div>
+
+                            {readOnly ? (
+                              <span className="shrink-0 font-mono-num text-xs font-semibold text-amber-400">
+                                {entry.playerKills?.[playerName] ?? 0}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                min={0}
+                                max={40}
+                                aria-label={`Kills for ${playerName}`}
+                                value={entry.playerKills?.[playerName] ?? 0}
+                                onChange={(e) =>
+                                  handlePlayerKillsChange(
+                                    team,
+                                    playerName,
+                                    parseInt(e.target.value || '0', 10)
+                                  )
+                                }
+                                className="w-10 shrink-0 rounded border border-white/10 bg-[#121722] py-0.5 text-center font-mono-num text-xs font-semibold text-amber-400 focus:border-amber-500 focus:outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
 
                   {!readOnly ? (
@@ -1502,12 +1583,13 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Quick Add Score Modal */}
       {quickModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={() => setQuickModalOpen(false)}
         >
           <div
@@ -1515,9 +1597,9 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
             aria-modal="true"
             aria-label="Quick add match score"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-[#121722] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3"
+            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-[#121722] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl space-y-3 sm:rounded-2xl sm:border sm:pb-4"
           >
-            <div className="mx-auto h-1 w-10 rounded-full bg-white/20" />
+            <div className="mx-auto h-1 w-10 rounded-full bg-white/20 sm:hidden" />
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
                 Quick Add Score (Match {activeMatch.number})

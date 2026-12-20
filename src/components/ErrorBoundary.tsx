@@ -38,8 +38,8 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="flex min-h-screen min-h-dvh w-full max-w-none items-center justify-center bg-[#0B0E14] px-3 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-slate-100 md:mx-auto md:max-w-md md:px-4">
-          <div className="w-full rounded-xl border border-rose-500/30 bg-[#121722] p-5 space-y-4">
+        <div className="flex min-h-screen min-h-dvh w-full max-w-none items-center justify-center bg-[#0B0E14] px-3 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-slate-100 md:px-6">
+          <div className="w-full max-w-md rounded-xl border border-rose-500/30 bg-[#121722] p-5 space-y-4">
             <div className="flex items-center gap-3 text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <h2 className="font-display text-lg font-semibold">
