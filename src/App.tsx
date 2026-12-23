@@ -566,6 +566,10 @@ export default function App() {
       ...DEFAULT_BROADCAST_OVERLAY_STATE,
       aliveShape: loadSavedAliveShape(),
     }));
+  const broadcastOverlayStateRef = useRef<BroadcastOverlayState>(
+    broadcastOverlayState
+  );
+  broadcastOverlayStateRef.current = broadcastOverlayState;
   const broadcastOverlayPushTimerRef = useRef<number | null>(null);
   const lastPushedOverlayKeyRef = useRef<string>('');
   const lastRemoteOverlayKeyRef = useRef<string>('');
@@ -1939,15 +1943,18 @@ export default function App() {
 
   const handleChangeOverlayState = useCallback(
     (patch: Partial<BroadcastOverlayState>) => {
-      setBroadcastOverlayState((prev) => {
-        const next = sanitizeBroadcastOverlayState({ ...prev, ...patch });
-        saveLocalBroadcastOverlayState(overlayStorageKey, next);
-        if (patch.aliveShape) {
-          saveAliveShape(next.aliveShape);
-        }
-        scheduleOverlayCloudPush(next);
-        return next;
-      });
+      const prev = broadcastOverlayStateRef.current;
+      const next = sanitizeBroadcastOverlayState({ ...prev, ...patch });
+      if (serializeOverlayStateKey(prev) === serializeOverlayStateKey(next)) {
+        return;
+      }
+      broadcastOverlayStateRef.current = next;
+      setBroadcastOverlayState(next);
+      saveLocalBroadcastOverlayState(overlayStorageKey, next);
+      if (patch.aliveShape) {
+        saveAliveShape(next.aliveShape);
+      }
+      scheduleOverlayCloudPush(next);
     },
     [overlayStorageKey, scheduleOverlayCloudPush]
   );
@@ -1958,22 +1965,22 @@ export default function App() {
       aliveShape: BroadcastAliveShape;
       aliveByTeam: Record<string, BroadcastPlayerSlots>;
     }) => {
-      setBroadcastOverlayState((prev) => {
-        const next = sanitizeBroadcastOverlayState({
-          ...prev,
-          activeMatchId: payload.matchId,
-          aliveShape: payload.aliveShape,
-          aliveByTeam: payload.aliveByTeam,
-        });
-        const prevKey = serializeOverlayStateKey(prev);
-        const nextKey = serializeOverlayStateKey(next);
-        if (prevKey === nextKey) return prev;
-        saveLocalBroadcastOverlayState(overlayStorageKey, next);
-        if (nextKey !== lastRemoteOverlayKeyRef.current) {
-          scheduleOverlayCloudPush(next);
-        }
-        return next;
+      const prev = broadcastOverlayStateRef.current;
+      const next = sanitizeBroadcastOverlayState({
+        ...prev,
+        activeMatchId: payload.matchId,
+        aliveShape: payload.aliveShape,
+        aliveByTeam: payload.aliveByTeam,
       });
+      const prevKey = serializeOverlayStateKey(prev);
+      const nextKey = serializeOverlayStateKey(next);
+      if (prevKey === nextKey) return;
+      broadcastOverlayStateRef.current = next;
+      setBroadcastOverlayState(next);
+      saveLocalBroadcastOverlayState(overlayStorageKey, next);
+      if (nextKey !== lastRemoteOverlayKeyRef.current) {
+        scheduleOverlayCloudPush(next);
+      }
     },
     [overlayStorageKey, scheduleOverlayCloudPush]
   );

@@ -294,11 +294,15 @@ export function countTeamsAlive(rows: BroadcastStandingRow12[]): number {
 
 export function serializeOverlayStateKey(state: BroadcastOverlayState): string {
   const s = sanitizeBroadcastOverlayState(state);
+  const sortedTeams: Record<string, BroadcastPlayerSlots> = {};
+  for (const key of Object.keys(s.aliveByTeam).sort()) {
+    sortedTeams[key] = s.aliveByTeam[key];
+  }
   return JSON.stringify({
     l: s.layout,
     a: s.aliveShape,
     m: s.activeMatchId,
-    t: s.aliveByTeam,
+    t: sortedTeams,
     v: s.fxVines,
     d: s.fxDragon,
     c: s.fxCyber,

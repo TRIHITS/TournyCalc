@@ -126,14 +126,14 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
 
   if (variant === 'compact') {
     return (
-      <div className="tc-discord-sync-bar rounded-xl border border-[#5865F2]/35 bg-[#121722] p-2 space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-          <div className="flex items-center gap-1.5 shrink-0">
+      <div className="tc-discord-sync-bar rounded-xl border border-[#5865F2]/35 bg-[#121722] px-2.5 py-2 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               disabled={isSyncing}
               onClick={onSyncDiscordSlots}
-              className="tc-sync-now-btn inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#4752C4] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              className="tc-sync-now-btn inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#4752C4] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
             >
               {isSyncing ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -147,7 +147,7 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
               <button
                 type="button"
                 onClick={onOpenQuickPaste}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
               >
                 <ClipboardPaste className="h-3.5 w-3.5 shrink-0" />
                 <span>Quick Paste</span>
@@ -158,7 +158,7 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
               <button
                 type="button"
                 onClick={onOpenConnectBot}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#5865F2]/40 bg-[#5865F2]/15 px-2 py-1.5 text-[11px] font-semibold text-[#A5AEFF] hover:bg-[#5865F2]/25 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#5865F2]/40 bg-[#5865F2]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#A5AEFF] hover:bg-[#5865F2]/25 transition-colors whitespace-nowrap shrink-0"
               >
                 <Bot className="h-3.5 w-3.5 shrink-0" />
                 <span>Bot</span>
@@ -171,7 +171,7 @@ export const DiscordSlotsPanel: React.FC<DiscordSlotsPanelProps> = ({
               aria-label="Select Discord group to load into calculator"
               value={activeGroup.key}
               onChange={(e) => handleSelectGroupTab(e.target.value)}
-              className="min-w-[8rem] flex-1 rounded-lg border border-amber-500/40 bg-[#0B0E14] px-2 py-1.5 text-[11px] font-semibold text-amber-300 focus:border-amber-500 focus:outline-none truncate"
+              className="min-w-[8rem] flex-1 md:flex-none md:min-w-[11rem] md:max-w-[16rem] rounded-lg border border-amber-500/40 bg-[#0B0E14] px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 focus:border-amber-500 focus:outline-none truncate"
             >
               {verifiedGroups.map((grp) => (
                 <option key={grp.key} value={grp.key}>

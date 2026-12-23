@@ -208,39 +208,66 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
   >(null);
   const [rowSort, setRowSort] = useState<'slot' | 'rank'>('slot');
 
-  const [aliveShape, setAliveShape] = useState<AliveTrackerShape>(() =>
-    loadSavedAliveShape()
+  const [aliveShape, setAliveShape] = useState<AliveTrackerShape>(
+    () => externalAliveShape ?? loadSavedAliveShape()
+  );
+  const lastExternalAliveShapeRef = useRef<AliveTrackerShape | undefined>(
+    externalAliveShape
   );
   const trackerStorageKey = `tournycalc_alive_tracker_v1_${tournament.id}_${activeMatch?.id ?? 'none'}`;
   const [trackerMap, setTrackerMap] = useState<TeamTrackerMap>(() =>
     loadMatchTrackerMap(trackerStorageKey)
   );
+  const loadedTrackerKeyRef = useRef<string>(trackerStorageKey);
+  const lastSyncedSigRef = useRef<string>('');
+
+  // Sync downward only when externalAliveShape actually changes from outside (e.g. Live Overlay or Firebase)
+  useEffect(() => {
+    if (!externalAliveShape) return;
+    if (externalAliveShape === lastExternalAliveShapeRef.current) return;
+    lastExternalAliveShapeRef.current = externalAliveShape;
+    saveAliveShape(externalAliveShape);
+    setAliveShape((prev) =>
+      prev === externalAliveShape ? prev : externalAliveShape
+    );
+  }, [externalAliveShape]);
 
   useEffect(() => {
-    if (externalAliveShape && externalAliveShape !== aliveShape) {
-      setAliveShape(externalAliveShape);
-      saveAliveShape(externalAliveShape);
-    }
-  }, [externalAliveShape, aliveShape]);
-
-  useEffect(() => {
+    if (loadedTrackerKeyRef.current === trackerStorageKey) return;
+    loadedTrackerKeyRef.current = trackerStorageKey;
+    lastSyncedSigRef.current = '';
     setTrackerMap(loadMatchTrackerMap(trackerStorageKey));
   }, [trackerStorageKey]);
 
   useEffect(() => {
     if (!onAliveTrackerSync || !activeMatch?.id) return;
+    if (loadedTrackerKeyRef.current !== trackerStorageKey) return;
     const aliveByTeam: Record<string, PlayerSlots> = {};
     for (const [tId, rec] of Object.entries(trackerMap)) {
       aliveByTeam[tId] = rec.slots;
     }
+    const sig = JSON.stringify({
+      matchId: activeMatch.id,
+      aliveShape,
+      aliveByTeam,
+    });
+    if (sig === lastSyncedSigRef.current) return;
+    lastSyncedSigRef.current = sig;
     onAliveTrackerSync({
       matchId: activeMatch.id,
       aliveShape,
       aliveByTeam,
     });
-  }, [activeMatch?.id, aliveShape, trackerMap, onAliveTrackerSync]);
+  }, [
+    activeMatch?.id,
+    aliveShape,
+    trackerMap,
+    trackerStorageKey,
+    onAliveTrackerSync,
+  ]);
 
   const handleShapeChange = (next: AliveTrackerShape) => {
+    lastExternalAliveShapeRef.current = next;
     setAliveShape(next);
     saveAliveShape(next);
   };
@@ -836,9 +863,9 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
   };
 
   return (
-    <div className="flex flex-1 min-h-0 w-full flex-col overflow-hidden gap-2">
+    <div className="flex flex-1 min-h-0 w-full min-w-0 flex-col overflow-hidden gap-2">
       {/* Pinned Top Match Controls */}
-      <div className="shrink-0 space-y-2">
+      <div className="shrink-0 w-full min-w-0 space-y-2">
         {!readOnly && onSyncDiscordSlots && onSelectDiscordGroup && (
           <DiscordSlotsPanel
             variant="compact"
@@ -940,81 +967,156 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
           )}
         </div>
 
-        {/* Map + Clear + Delete + Quick Add Modal Button */}
-        {readOnly ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#121722] px-3 py-1.5 text-xs">
-            <span className="font-semibold text-slate-200">
-              Match {activeMatch.number} · {activeMatch.map}
-            </span>
-            <span className="text-[11px] font-medium text-emerald-300">
-              Read-Only View
-            </span>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <select
-              aria-label="Select match map"
-              value={activeMatch.map}
-              onChange={(e) => onUpdateMatchMap(activeMatch.id, e.target.value)}
-              className="min-w-[116px] flex-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-500 focus:outline-none"
-            >
-              {FREE_FIRE_MAPS.map((mapName) => (
-                <option key={mapName} value={mapName}>
-                  {mapName}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={toggleVoiceScoring}
-              aria-pressed={voiceListening}
-              title="Hands-Free Voice-to-Score (say e.g. 'EVOS plus 3 kills', 'FLC booyah', 'LOUD wiped')"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                voiceListening
-                  ? 'border-emerald-400/80 bg-emerald-500/20 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                  : 'border-white/10 bg-[#121722] text-slate-200 hover:border-amber-500/45 hover:text-amber-300'
+        {/* Map + Actions + Validation Toolbar */}
+        <div
+          className={`flex flex-wrap items-center gap-2 ${
+            isMobileMode
+              ? ''
+              : 'md:justify-between md:rounded-xl md:border md:border-white/[0.08] md:bg-[#121722] md:px-2.5 md:py-2'
+          }`}
+        >
+          {readOnly ? (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#121722] px-3 py-1.5 text-xs ${
+                isMobileMode ? '' : 'md:border-0 md:bg-transparent md:px-1 md:py-0'
               }`}
             >
-              {voiceListening ? (
-                <Mic className="h-3.5 w-3.5 animate-pulse text-emerald-400" />
-              ) : (
-                <MicOff className="h-3.5 w-3.5 text-slate-400" />
-              )}
-              <span>{voiceListening ? 'Listening' : 'Voice'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setQuickModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+              <span className="font-semibold text-slate-200">
+                Match {activeMatch.number} · {activeMatch.map}
+              </span>
+              <span className="text-[11px] font-medium text-emerald-300">
+                Read-Only View
+              </span>
+            </div>
+          ) : (
+            <div
+              className={`flex flex-wrap items-center gap-1.5 w-full ${
+                isMobileMode ? '' : 'md:w-auto'
+              }`}
             >
-              <Zap className="h-3.5 w-3.5" />
-              <span>Quick Add</span>
-            </button>
+              <select
+                aria-label="Select match map"
+                value={activeMatch.map}
+                onChange={(e) => onUpdateMatchMap(activeMatch.id, e.target.value)}
+                className={`min-w-[116px] flex-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-500 focus:outline-none ${
+                  isMobileMode ? '' : 'md:flex-none md:w-36 md:bg-[#0B0E14]'
+                }`}
+              >
+                {FREE_FIRE_MAPS.map((mapName) => (
+                  <option key={mapName} value={mapName}>
+                    {mapName}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={handleClearMatchWithTracker}
-              title="Clear all scores and alive status in this match"
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.06] whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
-              <span>Clear</span>
-            </button>
-
-            {scoped.matches.length > 1 && (
               <button
                 type="button"
-                onClick={() => onDeleteMatch(activeMatch.id)}
-                aria-label="Delete match"
-                className="inline-flex items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 shrink-0"
+                onClick={toggleVoiceScoring}
+                aria-pressed={voiceListening}
+                title="Hands-Free Voice-to-Score (say e.g. 'EVOS plus 3 kills', 'FLC booyah', 'LOUD wiped')"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                  voiceListening
+                    ? 'border-emerald-400/80 bg-emerald-500/20 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+                    : 'border-white/10 bg-[#121722] text-slate-200 hover:border-amber-500/45 hover:text-amber-300 md:bg-[#0B0E14]'
+                }`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                {voiceListening ? (
+                  <Mic className="h-3.5 w-3.5 animate-pulse text-emerald-400" />
+                ) : (
+                  <MicOff className="h-3.5 w-3.5 text-slate-400" />
+                )}
+                <span>{voiceListening ? 'Listening' : 'Voice'}</span>
               </button>
-            )}
-          </div>
-        )}
+
+              <button
+                type="button"
+                onClick={() => setQuickModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 whitespace-nowrap shrink-0"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                <span>Quick Add</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearMatchWithTracker}
+                title="Clear all scores and alive status in this match"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.06] whitespace-nowrap shrink-0 md:bg-[#0B0E14]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
+                <span>Clear</span>
+              </button>
+
+              {scoped.matches.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteMatch(activeMatch.id)}
+                  aria-label="Delete match"
+                  className="inline-flex items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 shrink-0"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isMobileMode && (
+            <div className="hidden md:flex items-center gap-2 ml-auto shrink-0 text-[11px]">
+              <span className="font-mono-num text-slate-200 whitespace-nowrap">
+                {validation.enteredCount}/{validation.totalTeams} placed ·{' '}
+                {validation.totalKills}K
+              </span>
+              {validation.duplicateRanks.length > 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-rose-400 whitespace-nowrap">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>Dup #{validation.duplicateRanks[0]}</span>
+                </span>
+              ) : validation.enteredCount === validation.totalTeams ? (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-400 whitespace-nowrap">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Valid</span>
+                </span>
+              ) : null}
+
+              {!readOnly &&
+                validation.missingRanks.length > 0 &&
+                validation.enteredCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleFillRemainingRanks}
+                    className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 whitespace-nowrap"
+                  >
+                    Fill Missing
+                  </button>
+                )}
+
+              <div className="inline-flex items-center rounded-md border border-white/10 bg-[#0B0E14] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRowSort('slot')}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                    rowSort === 'slot'
+                      ? 'bg-white/10 text-slate-100'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Slot
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRowSort('rank')}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                    rowSort === 'rank'
+                      ? 'bg-white/10 text-slate-100'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Rank
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Live Voice-to-Score Transcript & Command Feedback Pill */}
         {!readOnly && (voiceListening || voiceFeedback) && (
@@ -1053,8 +1155,12 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
           </div>
         )}
 
-        {/* Validation & Sort Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/[0.08] bg-[#121722] px-2.5 py-2 text-[11px]">
+        {/* Validation & Sort Strip (Mobile / Narrow Viewport) */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/[0.08] bg-[#121722] px-2.5 py-2 text-[11px] ${
+            isMobileMode ? '' : 'md:hidden'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono-num text-slate-200 whitespace-nowrap">
               {validation.enteredCount}/{validation.totalTeams} placed ·{' '}
@@ -1113,20 +1219,22 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Selectable 3D Indicator Shapes Toggle Pill */}
-        <AliveShapeSelectorBar
-          shape={aliveShape}
-          onChange={handleShapeChange}
-        />
+        {/* 4 Selectable 3D Indicator Shapes Compact Pill Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <AliveShapeSelectorBar
+            shape={aliveShape}
+            onChange={handleShapeChange}
+          />
+        </div>
       </div>
 
-      {/* Scrollable Mobile Squad Score Cards / Responsive Desktop Multi-Column Grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-0.5">
+      {/* Scrollable Mobile Squad Score Cards / Responsive Desktop 3-Column Grid */}
+      <div className="flex-1 min-h-0 w-full min-w-0 overflow-y-auto overflow-x-hidden pr-0.5">
         <div
           className={
             isMobileMode
-              ? 'grid grid-cols-1 gap-2 items-start content-start'
-              : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4 items-start content-start'
+              ? 'grid w-full min-w-0 grid-cols-1 gap-2 items-start content-start'
+              : 'grid w-full min-w-0 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start content-start'
           }
         >
         {sortedTeams.map((team) => {
@@ -1148,7 +1256,7 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
           return (
             <div
               key={team.id}
-              className={`rounded-xl border p-2.5 transition-all ${
+              className={`min-w-0 w-full rounded-xl border p-2.5 transition-all ${
                 squadWiped
                   ? 'tc-wiped-card border-rose-500/35 bg-[#0C0E14]/90 opacity-85'
                   : isBooyah
@@ -1259,8 +1367,8 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="mt-2 flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <select
                       aria-label={`Placement for ${team.name}`}
                       value={entry.rank ?? ''}
@@ -1271,7 +1379,7 @@ export const MatchEntryView: React.FC<MatchEntryViewProps> = ({
                           val === '' ? null : Number(val)
                         );
                       }}
-                      className={`rounded-lg border px-2 py-1.5 font-mono-num text-xs font-medium focus:outline-none ${
+                      className={`min-w-[6.25rem] max-w-[10.5rem] flex-1 truncate rounded-lg border px-2 py-1.5 font-mono-num text-xs font-medium focus:outline-none ${
                         isDuplicate
                           ? 'border-rose-500 bg-rose-500/10 text-rose-300'
                           : isBooyah

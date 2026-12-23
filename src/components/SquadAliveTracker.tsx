@@ -534,39 +534,37 @@ export const AliveShapeSelectorBar: React.FC<AliveShapeSelectorBarProps> = ({
 }) => {
   return (
     <div
-      className="flex items-center justify-between gap-1.5 rounded-xl border border-white/[0.08] bg-[#121722] p-1"
+      className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121722] p-1"
       role="group"
       aria-label="Squad alive tracker indicator shape"
     >
-      <div className="grid w-full grid-cols-2 gap-1 min-[410px]:grid-cols-4">
-        {ALIVE_SHAPE_OPTIONS.map((opt) => {
-          const active = shape === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              data-alive-3d={active ? 'true' : undefined}
-              onClick={() => onChange(opt.id)}
-              title={opt.label}
-              aria-pressed={active}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                active
-                  ? 'bg-gradient-to-b from-amber-400/25 to-amber-500/10 text-amber-200 border border-amber-400/55 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
-                  : 'border border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+      {ALIVE_SHAPE_OPTIONS.map((opt) => {
+        const active = shape === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            data-alive-3d={active ? 'true' : undefined}
+            onClick={() => onChange(opt.id)}
+            title={opt.label}
+            aria-pressed={active}
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
+              active
+                ? 'bg-gradient-to-b from-amber-400/25 to-amber-500/10 text-amber-200 border border-amber-400/55 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
+                : 'border border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+            }`}
+          >
+            <AliveIndicatorSvg
+              shape={opt.id}
+              state="alive"
+              className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
+                active ? 'opacity-100' : 'opacity-70'
               }`}
-            >
-              <AliveIndicatorSvg
-                shape={opt.id}
-                state="alive"
-                className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
-                  active ? 'opacity-100' : 'opacity-70'
-                }`}
-              />
-              <span>{opt.shortLabel}</span>
-            </button>
-          );
-        })}
-      </div>
+            />
+            <span>{opt.shortLabel}</span>
+          </button>
+        );
+      })}
     </div>
   );
 };
