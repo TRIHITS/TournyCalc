@@ -1128,6 +1128,119 @@ service cloud.firestore {
       }
     }
 
+    function isValidLiveOverlay(data, overlayId) {
+      return data.keys().hasAll([
+          'overlayId', 'ownerId', 'tournamentId', 'tournamentName', 'stage', 'format',
+          'isLive', 'activeMatchId', 'activeMatchLabel', 'activeMatchMap',
+          'rules', 'teams', 'standings', 'layout', 'aliveShape', 'aliveByTeam',
+          'fxVines', 'fxDragon', 'fxCyber', 'fxRetro', 'auraColor', 'petalTint',
+          'casterName', 'socialText', 'bgMode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'overlayId', 'ownerId', 'tournamentId', 'tournamentName', 'stage', 'format',
+          'isLive', 'activeMatchId', 'activeMatchLabel', 'activeMatchMap',
+          'rules', 'teams', 'standings', 'matches', 'layout', 'aliveShape', 'aliveByTeam',
+          'playerStatuses', 'fxVines', 'fxDragon', 'fxCyber', 'fxRetro', 'auraColor',
+          'petalTint', 'casterName', 'socialText', 'bgMode', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.overlayId)
+        && data.overlayId == overlayId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.tournamentId)
+        && data.tournamentName is string
+        && data.tournamentName.size() >= 1
+        && data.tournamentName.size() <= 120
+        && data.stage is string
+        && data.stage.size() <= 80
+        && data.format is string
+        && data.format.size() <= 32
+        && data.isLive is bool
+        && data.activeMatchId is string
+        && data.activeMatchId.size() <= 128
+        && data.activeMatchLabel is string
+        && data.activeMatchLabel.size() <= 64
+        && data.activeMatchMap is string
+        && data.activeMatchMap.size() <= 48
+        && data.rules is map
+        && data.rules.size() <= 12
+        && data.teams is list
+        && data.teams.size() <= 64
+        && (data.teams.size() == 0 || data.teams[0] is map)
+        && data.standings is list
+        && data.standings.size() <= 64
+        && (data.standings.size() == 0 || data.standings[0] is map)
+        && (!('matches' in data) || (
+          data.matches is list
+          && data.matches.size() <= 40
+          && (data.matches.size() == 0 || data.matches[0] is map)
+        ))
+        && data.layout is int
+        && data.layout in [1, 2, 3]
+        && data.aliveShape is string
+        && data.aliveShape in ['heart', 'diamond', 'shield', 'helmet']
+        && data.aliveByTeam is map
+        && data.aliveByTeam.size() <= 64
+        && (!('playerStatuses' in data) || (
+          data.playerStatuses is map && data.playerStatuses.size() <= 64
+        ))
+        && data.fxVines is bool
+        && data.fxDragon is bool
+        && data.fxCyber is bool
+        && data.fxRetro is bool
+        && data.auraColor is string
+        && data.auraColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.petalTint is string
+        && data.petalTint.matches('^#[0-9a-fA-F]{6}$')
+        && data.casterName is string
+        && data.casterName.size() <= 40
+        && data.socialText is string
+        && data.socialText.size() <= 80
+        && data.bgMode is string
+        && data.bgMode in ['transparent', 'green']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public zero-PII real-time Live Broadcast Overlay snapshots (OBS / PRISM Live Studio).
+    // Direct get by overlayId is allowed even when isLive == false so clients receive the explicit ended state.
+    match /live_overlays/{overlayId} {
+      allow get: if isValidId(overlayId);
+
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(overlayId)
+        && isValidLiveOverlay(incoming(), overlayId)
+        && hasValidUserParent(request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(overlayId)
+        && isValidLiveOverlay(incoming(), overlayId)
+        && hasValidUserParent(request.auth.uid)
+        && existing().ownerId == request.auth.uid
+        && incoming().overlayId == existing().overlayId
+        && incoming().ownerId == existing().ownerId
+        && incoming().tournamentId == existing().tournamentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tournamentName', 'stage', 'format', 'isLive',
+          'activeMatchId', 'activeMatchLabel', 'activeMatchMap',
+          'rules', 'teams', 'standings', 'matches',
+          'layout', 'aliveShape', 'aliveByTeam', 'playerStatuses',
+          'fxVines', 'fxDragon', 'fxCyber', 'fxRetro',
+          'auraColor', 'petalTint', 'casterName', 'socialText', 'bgMode',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isValidId(overlayId)
+        && existing().ownerId == request.auth.uid;
+    }
+
     // Top-level Discord live registrations queue (read-only to verified organizers;
     // populated externally by Discord bot / Admin SDK and ordered by timestamp ascending)
     match /registrations/{registrationId} {

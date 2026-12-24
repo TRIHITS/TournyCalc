@@ -52,6 +52,9 @@ interface LiveStreamOverlayModalProps {
   onChangeOverlayState: (patch: Partial<BroadcastOverlayState>) => void;
   onChangeAliveShape?: (shape: BroadcastAliveShape) => void;
   shareId?: string;
+  isBroadcastLive?: boolean;
+  onToggleBroadcastLive?: (live: boolean) => Promise<void>;
+  onSyncOverlayBeforeCopy?: () => Promise<void>;
   standalone?: boolean;
   initialHideHud?: boolean;
   readOnlyControls?: boolean;
@@ -79,6 +82,9 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
   onChangeOverlayState,
   onChangeAliveShape,
   shareId,
+  isBroadcastLive = true,
+  onToggleBroadcastLive,
+  onSyncOverlayBeforeCopy,
   standalone = false,
   initialHideHud = false,
   readOnlyControls = false,
@@ -90,6 +96,7 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
   const [selectedMvpIndex, setSelectedMvpIndex] = useState(0);
   const [standingsLimit, setStandingsLimit] = useState<4 | 6 | 8>(6);
   const [copiedObsUrl, setCopiedObsUrl] = useState(false);
+  const [togglingBroadcast, setTogglingBroadcast] = useState(false);
 
   const mvpRows = useMemo(
     () => calculateMvpLeaderboard(tournament),
@@ -135,9 +142,22 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
 
   const handleCopyObsUrl = async () => {
     if (!obsUrl) return;
+    if (onSyncOverlayBeforeCopy) {
+      await onSyncOverlayBeforeCopy().catch(() => undefined);
+    }
     await copyTextToClipboard(obsUrl);
     setCopiedObsUrl(true);
     window.setTimeout(() => setCopiedObsUrl(false), 2000);
+  };
+
+  const handleToggleLive = async () => {
+    if (!onToggleBroadcastLive || togglingBroadcast) return;
+    setTogglingBroadcast(true);
+    try {
+      await onToggleBroadcastLive(!isBroadcastLive);
+    } finally {
+      setTogglingBroadcast(false);
+    }
   };
 
   const handleSelectShape = (shape: BroadcastAliveShape) => {
@@ -271,11 +291,40 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
                     </button>
                   )}
 
+                  {!standalone && onToggleBroadcastLive && (
+                    <button
+                      type="button"
+                      disabled={togglingBroadcast}
+                      onClick={() => void handleToggleLive()}
+                      title="Toggle live broadcast status for OBS / PRISM Live Studio overlay links"
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition-colors whitespace-nowrap disabled:opacity-60 ${
+                        isBroadcastLive
+                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                          : 'border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isBroadcastLive
+                            ? 'bg-emerald-400 animate-pulse'
+                            : 'bg-rose-400'
+                        }`}
+                      />
+                      <span>
+                        {togglingBroadcast
+                          ? 'Updating...'
+                          : isBroadcastLive
+                            ? 'Live Broadcast: ON'
+                            : 'Live Broadcast: OFF'}
+                      </span>
+                    </button>
+                  )}
+
                   {obsUrl && (
                     <button
                       type="button"
                       onClick={() => void handleCopyObsUrl()}
-                      title="Copy transparent 1920x1080 OBS / Prism Live Browser Source URL"
+                      title="Copy GitHub Pages & PRISM Live safe 1920x1080 transparent overlay URL"
                       className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
                     >
                       {copiedObsUrl ? (
@@ -283,7 +332,9 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      <span>{copiedObsUrl ? 'Copied!' : 'OBS URL'}</span>
+                      <span>
+                        {copiedObsUrl ? 'Copied!' : 'Copy Overlay Link'}
+                      </span>
                     </button>
                   )}
 

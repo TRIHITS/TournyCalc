@@ -140,12 +140,16 @@ import {
 } from './utils/gmailShare';
 import {
   DEFAULT_BROADCAST_OVERLAY_STATE,
+  loadLiveBroadcastEnabledMap,
   loadLocalBroadcastOverlayState,
   pushBroadcastOverlayState,
+  pushLiveOverlayDoc,
   sanitizeBroadcastOverlayState,
+  saveLiveBroadcastEnabledMap,
   saveLocalBroadcastOverlayState,
   serializeOverlayStateKey,
   subscribeBroadcastOverlayState,
+  subscribeLiveOverlayDoc,
 } from './utils/broadcastOverlay';
 import {
   loadSavedAliveShape,
@@ -571,12 +575,59 @@ export default function App() {
   );
   broadcastOverlayStateRef.current = broadcastOverlayState;
   const broadcastOverlayPushTimerRef = useRef<number | null>(null);
+  const liveOverlayDocPushTimerRef = useRef<number | null>(null);
   const lastPushedOverlayKeyRef = useRef<string>('');
+  const lastPushedLiveOverlaySigRef = useRef<string>('');
   const lastRemoteOverlayKeyRef = useRef<string>('');
-  const overlayHudHiddenFromUrl = useMemo(
-    () => parseOverlayHudHiddenFromUrl(),
-    []
+  const [overlayHudHiddenFromUrl, setOverlayHudHiddenFromUrl] = useState<boolean>(
+    () => parseOverlayHudHiddenFromUrl()
   );
+  const [liveBroadcastEnabledMap, setLiveBroadcastEnabledMap] = useState<
+    Record<string, boolean>
+  >(() => loadLiveBroadcastEnabledMap());
+  const liveBroadcastEnabledMapRef = useRef<Record<string, boolean>>(
+    liveBroadcastEnabledMap
+  );
+  liveBroadcastEnabledMapRef.current = liveBroadcastEnabledMap;
+
+  const [overlayCloudStatus, setOverlayCloudStatus] = useState<
+    'loading' | 'live' | 'ended' | 'not_found' | 'error'
+  >('loading');
+  const [overlayDocPreview, setOverlayDocPreview] = useState<Tournament | null>(
+    null
+  );
+  const overlaySourceFlagsRef = useRef({
+    overlayChecked: false,
+    overlayExists: false,
+    overlayIsLive: true,
+    shareChecked: false,
+    shareExists: false,
+    shareIsLive: true,
+  });
+  const recomputeOverlayCloudStatus = useCallback(() => {
+    const f = overlaySourceFlagsRef.current;
+    if (f.overlayChecked && f.overlayExists && !f.overlayIsLive) {
+      setOverlayCloudStatus('ended');
+      return;
+    }
+    if (f.overlayChecked && f.overlayExists && f.overlayIsLive) {
+      setOverlayCloudStatus('live');
+      return;
+    }
+    if (f.shareChecked && f.shareExists && !f.shareIsLive) {
+      setOverlayCloudStatus('ended');
+      return;
+    }
+    if (f.shareChecked && f.shareExists && f.shareIsLive) {
+      setOverlayCloudStatus('live');
+      return;
+    }
+    if (f.overlayChecked && !f.overlayExists && f.shareChecked && !f.shareExists) {
+      setOverlayCloudStatus('not_found');
+      return;
+    }
+    setOverlayCloudStatus('loading');
+  }, []);
   const [eliminationQueue, setEliminationQueue] = useState<
     import('./types/tournament').EliminationBroadcastAlert[]
   >([]);
@@ -811,6 +862,7 @@ export default function App() {
     const syncSharedFromUrl = () => {
       const parsed = parseUrlModeAndTourneyId();
       setUrlSession(parsed);
+      setOverlayHudHiddenFromUrl(parseOverlayHudHiddenFromUrl());
       if (parsed.tourneyId) {
         const resolved = resolveInitialSharedPreview(parsed.tourneyId);
         if (resolved) {
@@ -881,8 +933,16 @@ export default function App() {
       { includeMetadataChanges: true },
       (snapshot) => {
         if (!snapshot.exists()) {
+          if (!snapshot.metadata.fromCache) {
+            overlaySourceFlagsRef.current.shareChecked = true;
+            overlaySourceFlagsRef.current.shareExists = false;
+            overlaySourceFlagsRef.current.shareIsLive = false;
+            recomputeOverlayCloudStatus();
+          }
           const localFallback =
-            findLocalTournamentByShareOrId(liveShareIdFromUrl);
+            urlSession.mode === 'overlay'
+              ? null
+              : findLocalTournamentByShareOrId(liveShareIdFromUrl);
           if (localFallback) {
             const normalizedLocal = normalizeTournament({
               ...localFallback,
@@ -912,6 +972,12 @@ export default function App() {
         }
 
         const data = snapshot.data() as Record<string, unknown>;
+        const isLiveFlag = data.isLive !== false;
+        overlaySourceFlagsRef.current.shareChecked = !snapshot.metadata.fromCache || isLiveFlag;
+        overlaySourceFlagsRef.current.shareExists = true;
+        overlaySourceFlagsRef.current.shareIsLive = isLiveFlag;
+        recomputeOverlayCloudStatus();
+
         const updatedIso = toIso(data.updatedAt);
         const remoteOwnerId =
           typeof data.ownerId === 'string' && data.ownerId
@@ -962,7 +1028,7 @@ export default function App() {
         setLiveShareMeta({
           fromCache: snapshot.metadata.fromCache || !isOnline,
           updatedAt: updatedIso,
-          isPaused: data.isLive === false,
+          isPaused: !isLiveFlag,
           existsInCloud: true,
           error: null,
         });
@@ -974,6 +1040,13 @@ export default function App() {
             fromCache: true,
             error: null,
           }));
+          return;
+        }
+        // In overlay mode live_overlays/{id} handles permission/ended state gracefully
+        if (urlSession.mode === 'overlay') {
+          overlaySourceFlagsRef.current.shareChecked = true;
+          overlaySourceFlagsRef.current.shareExists = false;
+          recomputeOverlayCloudStatus();
           return;
         }
         setLiveShareMeta((prev) => ({
@@ -1027,7 +1100,97 @@ export default function App() {
       unsubShare();
       unsubRegs();
     };
-  }, [liveShareIdFromUrl, isOnline, urlSession.mode]);
+  }, [liveShareIdFromUrl, isOnline, urlSession.mode, recomputeOverlayCloudStatus]);
+
+  // Real-time Firestore listener for public /live_overlays/{id} (OBS / PRISM Live Studio)
+  useEffect(() => {
+    if (urlSession.mode !== 'overlay' || !liveShareIdFromUrl) return;
+    overlaySourceFlagsRef.current = {
+      overlayChecked: false,
+      overlayExists: false,
+      overlayIsLive: true,
+      shareChecked: false,
+      shareExists: false,
+      shareIsLive: true,
+    };
+    setOverlayCloudStatus('loading');
+    setOverlayDocPreview(null);
+
+    if (!isFirebaseConfigured) {
+      const localMatch = findLocalTournamentByShareOrId(liveShareIdFromUrl);
+      if (localMatch) {
+        setOverlayDocPreview(
+          normalizeTournament({
+            ...localMatch,
+            id: `overlay-preview-${liveShareIdFromUrl}`,
+            ownerId: localMatch.ownerId || 'shared',
+          })
+        );
+        setOverlayCloudStatus('live');
+      } else {
+        setOverlayCloudStatus('not_found');
+      }
+      return;
+    }
+
+    const unsubOverlayDoc = subscribeLiveOverlayDoc(
+      liveShareIdFromUrl,
+      (snap) => {
+        if (!snap.exists) {
+          if (!snap.fromCache) {
+            overlaySourceFlagsRef.current.overlayChecked = true;
+            overlaySourceFlagsRef.current.overlayExists = false;
+            overlaySourceFlagsRef.current.overlayIsLive = false;
+            recomputeOverlayCloudStatus();
+          }
+          return;
+        }
+
+        overlaySourceFlagsRef.current.overlayChecked = !snap.fromCache || true;
+        overlaySourceFlagsRef.current.overlayExists = true;
+        overlaySourceFlagsRef.current.overlayIsLive = snap.isLive;
+        recomputeOverlayCloudStatus();
+
+        if (!snap.isLive) {
+          setOverlayDocPreview(null);
+          return;
+        }
+
+        if (snap.tournament) {
+          const normalizedOverlay = normalizeTournament({
+            ...snap.tournament,
+            id: `overlay-preview-${liveShareIdFromUrl}`,
+            shareId: liveShareIdFromUrl,
+            updatedAt: snap.updatedAtIso || new Date().toISOString(),
+          });
+          setOverlayDocPreview(normalizedOverlay);
+          cacheLiveShareSnapshot(liveShareIdFromUrl, normalizedOverlay);
+        }
+
+        if (snap.overlayState) {
+          const key = serializeOverlayStateKey(snap.overlayState);
+          lastRemoteOverlayKeyRef.current = key;
+          lastPushedOverlayKeyRef.current = key;
+          const nextOverlay = snap.overlayState;
+          if (serializeOverlayStateKey(broadcastOverlayStateRef.current) !== key) {
+            broadcastOverlayStateRef.current = nextOverlay;
+            setBroadcastOverlayState(nextOverlay);
+            saveAliveShape(nextOverlay.aliveShape);
+          }
+        }
+      },
+      () => {
+        if (!isOnline) {
+          return;
+        }
+        overlaySourceFlagsRef.current.overlayChecked = true;
+        overlaySourceFlagsRef.current.overlayExists = false;
+        recomputeOverlayCloudStatus();
+      }
+    );
+
+    return () => unsubOverlayDoc();
+  }, [urlSession.mode, liveShareIdFromUrl, isOnline, recomputeOverlayCloudStatus]);
 
   // Verify Co-Admin operatorGrant in real time (handles Owner revoke immediately)
   useEffect(() => {
@@ -1564,13 +1727,19 @@ export default function App() {
           }
         }
         const activeShareId =
-          liveShareMapRef.current[tournament.id] ?? liveShareMapRef.current[safeId];
+          liveShareMapRef.current[tournament.id] ??
+          liveShareMapRef.current[safeId] ??
+          tournament.shareId ??
+          getTournamentShareId(currentUser.uid, safeId);
+        const isBroadcastLive =
+          liveBroadcastEnabledMapRef.current[tournament.id] !== false &&
+          liveBroadcastEnabledMapRef.current[activeShareId] !== false;
         if (activeShareId) {
           await persistLiveShareToCloud(
             currentUser.uid,
-            tournament,
+            { ...tournament, shareId: activeShareId },
             activeShareId,
-            true
+            isBroadcastLive
           );
         }
         setCloudNotice(null);
@@ -1899,10 +2068,24 @@ export default function App() {
     return () => unsub();
   }, [overlayShareId, overlayStorageKey, urlSession.mode, liveOverlayOpen]);
 
+  const overlayDisplayedTournament =
+    urlSession.mode === 'overlay'
+      ? overlayDocPreview ?? mergedSharedTournament
+      : displayedTournament;
+
+  const isActiveBroadcastLive = useMemo(() => {
+    if (!activeTournament) return true;
+    if (liveBroadcastEnabledMap[activeTournament.id] === false) return false;
+    if (resolvedOwnerShareId && liveBroadcastEnabledMap[resolvedOwnerShareId] === false) {
+      return false;
+    }
+    return true;
+  }, [activeTournament, resolvedOwnerShareId, liveBroadcastEnabledMap]);
+
   const scheduleOverlayCloudPush = useCallback(
     (nextState: BroadcastOverlayState) => {
       if (!isFirebaseConfigured || !overlayShareId || !isOnline) return;
-      const canWriteOwner = isOwnerMode && Boolean(user) && Boolean(activeLiveShareId);
+      const canWriteOwner = isOwnerMode && Boolean(user) && Boolean(resolvedOwnerShareId);
       const canWriteOperator =
         isCoAdminActive &&
         Boolean(urlSession.operatorKey) &&
@@ -1919,26 +2102,194 @@ export default function App() {
         broadcastOverlayPushTimerRef.current = null;
         if (key === lastPushedOverlayKeyRef.current) return;
         lastPushedOverlayKeyRef.current = key;
-        void pushBroadcastOverlayState({
-          shareId: overlayShareId,
-          state: nextState,
-          operatorKey: canWriteOperator ? urlSession.operatorKey : null,
-        }).catch(() => {
-          // Ignore transient offline errors; local state stays fresh
-          lastPushedOverlayKeyRef.current = '';
-        });
+        if (activeLiveShareId) {
+          void pushBroadcastOverlayState({
+            shareId: overlayShareId,
+            state: nextState,
+            operatorKey: canWriteOperator ? urlSession.operatorKey : null,
+          }).catch(() => {
+            lastPushedOverlayKeyRef.current = '';
+          });
+        }
+        if (canWriteOwner && user && activeTournament && resolvedOwnerShareId) {
+          const liveFlag =
+            liveBroadcastEnabledMapRef.current[activeTournament.id] !== false &&
+            liveBroadcastEnabledMapRef.current[resolvedOwnerShareId] !== false;
+          void ensureUserProfileDoc(user)
+            .then((ok) => {
+              if (!ok) return;
+              return pushLiveOverlayDoc({
+                overlayId: resolvedOwnerShareId,
+                ownerId: user.uid,
+                tournament: activeTournament,
+                standings: calculateStandings(activeTournament),
+                overlayState: nextState,
+                isLive: liveFlag,
+              });
+            })
+            .catch(() => {
+              lastPushedOverlayKeyRef.current = '';
+            });
+        }
       }, 320);
     },
     [
       overlayShareId,
+      resolvedOwnerShareId,
       isOnline,
       isOwnerMode,
       isCoAdminActive,
       user,
       activeLiveShareId,
+      activeTournament,
       urlSession.operatorKey,
       operatorAuthState,
+      ensureUserProfileDoc,
     ]
+  );
+
+  // Continuously sync the active tournament's live_overlays/{id} & liveShares/{id} doc
+  // whenever owner data, scores, kills, placement points, or alive statuses change
+  useEffect(() => {
+    if (
+      !isOwnerMode ||
+      !isFirebaseConfigured ||
+      !user ||
+      !isOnline ||
+      !activeTournament ||
+      !resolvedOwnerShareId
+    ) {
+      return;
+    }
+
+    const overlayStateSnapshot = broadcastOverlayStateRef.current;
+    const liveStandings = calculateStandings(activeTournament);
+    const sig = JSON.stringify({
+      id: resolvedOwnerShareId,
+      live: isActiveBroadcastLive,
+      u: activeTournament.updatedAt,
+      n: activeTournament.name,
+      st: activeTournament.stage,
+      r: liveStandings.map((s) => [
+        s.team.id,
+        s.totalPts,
+        s.totalKills,
+        s.placementPts,
+        s.booyahs,
+      ]),
+      ov: serializeOverlayStateKey(overlayStateSnapshot),
+    });
+    if (sig === lastPushedLiveOverlaySigRef.current) return;
+
+    if (liveOverlayDocPushTimerRef.current !== null) {
+      window.clearTimeout(liveOverlayDocPushTimerRef.current);
+    }
+    liveOverlayDocPushTimerRef.current = window.setTimeout(() => {
+      liveOverlayDocPushTimerRef.current = null;
+      if (sig === lastPushedLiveOverlaySigRef.current) return;
+      lastPushedLiveOverlaySigRef.current = sig;
+
+      void ensureUserProfileDoc(user)
+        .then((ok) => {
+          if (!ok || auth.currentUser?.uid !== user.uid) return;
+          return pushLiveOverlayDoc({
+            overlayId: resolvedOwnerShareId,
+            ownerId: user.uid,
+            tournament: activeTournament,
+            standings: calculateStandings(activeTournament),
+            overlayState: broadcastOverlayStateRef.current,
+            isLive: isActiveBroadcastLive,
+          });
+        })
+        .catch(() => {
+          lastPushedLiveOverlaySigRef.current = '';
+        });
+    }, 450);
+
+    return () => {
+      if (liveOverlayDocPushTimerRef.current !== null) {
+        window.clearTimeout(liveOverlayDocPushTimerRef.current);
+        liveOverlayDocPushTimerRef.current = null;
+      }
+    };
+  }, [
+    isOwnerMode,
+    user,
+    isOnline,
+    activeTournament,
+    resolvedOwnerShareId,
+    isActiveBroadcastLive,
+    broadcastOverlayState,
+    ensureUserProfileDoc,
+  ]);
+
+  const handleSyncLiveOverlayNow = useCallback(
+    async (overrideIsLive?: boolean) => {
+      if (!user || !isFirebaseConfigured || !activeTournament || !resolvedOwnerShareId) {
+        return;
+      }
+      const safeId = activeTournament.id
+        .replace(/[^a-zA-Z0-9_-]/g, '-')
+        .slice(0, 128);
+      const liveFlag =
+        overrideIsLive !== undefined
+          ? overrideIsLive
+          : liveBroadcastEnabledMapRef.current[activeTournament.id] !== false &&
+            liveBroadcastEnabledMapRef.current[resolvedOwnerShareId] !== false;
+
+      if (
+        liveShareMapRef.current[activeTournament.id] !== resolvedOwnerShareId ||
+        liveShareMapRef.current[safeId] !== resolvedOwnerShareId
+      ) {
+        const nextMap = {
+          ...liveShareMapRef.current,
+          [activeTournament.id]: resolvedOwnerShareId,
+          [safeId]: resolvedOwnerShareId,
+        };
+        liveShareMapRef.current = nextMap;
+        setLiveShareMap(nextMap);
+        saveLiveShareMap(nextMap);
+      }
+
+      const ready = await ensureUserProfileDoc(user);
+      if (!ready || auth.currentUser?.uid !== user.uid) return;
+
+      const currentStandings = calculateStandings(activeTournament);
+      await Promise.all([
+        pushLiveOverlayDoc({
+          overlayId: resolvedOwnerShareId,
+          ownerId: user.uid,
+          tournament: activeTournament,
+          standings: currentStandings,
+          overlayState: broadcastOverlayStateRef.current,
+          isLive: liveFlag,
+        }),
+        persistLiveShareToCloud(
+          user.uid,
+          { ...activeTournament, shareId: resolvedOwnerShareId },
+          resolvedOwnerShareId,
+          liveFlag
+        ),
+      ]);
+      lastPushedLiveOverlaySigRef.current = '';
+    },
+    [user, activeTournament, resolvedOwnerShareId, ensureUserProfileDoc, persistLiveShareToCloud]
+  );
+
+  const handleToggleLiveBroadcast = useCallback(
+    async (nextLive: boolean) => {
+      if (!activeTournament) return;
+      const nextMap = {
+        ...liveBroadcastEnabledMapRef.current,
+        [activeTournament.id]: nextLive,
+        ...(resolvedOwnerShareId ? { [resolvedOwnerShareId]: nextLive } : {}),
+      };
+      liveBroadcastEnabledMapRef.current = nextMap;
+      setLiveBroadcastEnabledMap(nextMap);
+      saveLiveBroadcastEnabledMap(nextMap);
+      await handleSyncLiveOverlayNow(nextLive).catch(() => undefined);
+    },
+    [activeTournament, resolvedOwnerShareId, handleSyncLiveOverlayNow]
   );
 
   const handleChangeOverlayState = useCallback(
@@ -3924,29 +4275,35 @@ export default function App() {
   const isAuthenticated = Boolean(user || gmailAccount || discordAccount);
   const splashFadingOut = splashTimerElapsed && authReady;
 
-  if (!authReady) {
-    return (
-      <>
-        <SplashScreen fadingOut={false} />
-        <OfflineIndicator />
-      </>
-    );
-  }
-
-  // Standalone 16:9 Landscape Broadcast Overlay Mode (?tourney=ID&mode=overlay&hud=0)
+  // Standalone 16:9 Landscape Broadcast Overlay Mode (#/overlay?id=ID or ?overlay=true&id=ID or ?tourney=ID&mode=overlay)
+  // Rendered before authReady so PRISM Live Studio & OBS get an instant transparent canvas with no splash screen, login modal, or toolbars.
   if (urlSession.mode === 'overlay' && urlSession.tourneyId) {
-    if (!displayedTournament) {
+    if (overlayCloudStatus === 'ended' || overlayCloudStatus === 'not_found') {
       return (
         <div
-          className="flex h-[100dvh] w-full items-center justify-center bg-transparent text-slate-200"
+          className="flex h-[100dvh] w-full items-center justify-center bg-transparent px-4 text-center text-slate-200"
           data-broadcast-dark="true"
         >
-          <div className="rounded-xl border border-emerald-500/40 bg-[#070a12]/90 px-5 py-3 text-xs font-bold uppercase tracking-wider text-emerald-200">
-            {liveShareMeta.error || 'Connecting to Live Broadcast Overlay...'}
+          <div className="rounded-xl border border-rose-500/45 bg-[#090b12]/90 px-5 py-3 text-xs font-bold uppercase tracking-wider text-rose-200 shadow-2xl">
+            LIVE TOURNAMENT NOT FOUND OR LINK ENDED.
           </div>
         </div>
       );
     }
+    if (!overlayDisplayedTournament) {
+      return (
+        <div
+          className="flex h-[100dvh] w-full items-center justify-center bg-transparent px-4 text-center text-slate-200"
+          data-broadcast-dark="true"
+        >
+          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-[#070a12]/80 px-5 py-3 text-xs font-bold uppercase tracking-wider text-emerald-200 shadow-xl">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Connecting to Live Broadcast Overlay...</span>
+          </div>
+        </div>
+      );
+    }
+    const overlayStandings = calculateStandings(overlayDisplayedTournament);
     return (
       <LiveStreamOverlayModal
         isOpen
@@ -3954,8 +4311,8 @@ export default function App() {
         initialHideHud={overlayHudHiddenFromUrl}
         readOnlyControls={overlayHudHiddenFromUrl}
         onClose={handleDismissSharedPreview}
-        tournament={displayedTournament}
-        standings={standings}
+        tournament={overlayDisplayedTournament}
+        standings={overlayStandings}
         overlayState={broadcastOverlayState}
         onChangeOverlayState={handleChangeOverlayState}
         onChangeAliveShape={(shape) => {
@@ -3965,6 +4322,15 @@ export default function App() {
         shareId={urlSession.tourneyId}
         eliminationAlert={activeEliminationAlert}
       />
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <>
+        <SplashScreen fadingOut={false} />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -4933,14 +5299,10 @@ export default function App() {
           onRegenerateOperatorKey={handleRegenerateOperatorKey}
           onToggleRegistrationOpen={handleToggleRegistrationOpen}
           onToggleRegistrationEditsLocked={handleToggleRegistrationEditsLocked}
+          isBroadcastLive={isActiveBroadcastLive}
+          onToggleBroadcastLive={handleToggleLiveBroadcast}
           onSyncLiveNow={async () => {
-            if (!user || !activeTournament || !resolvedOwnerShareId) return;
-            await persistLiveShareToCloud(
-              user.uid,
-              activeTournament,
-              resolvedOwnerShareId,
-              true
-            );
+            await handleSyncLiveOverlayNow();
           }}
         />
       )}
@@ -5078,6 +5440,11 @@ export default function App() {
             handleChangeOverlayState({ aliveShape: shape });
           }}
           shareId={overlayShareId || undefined}
+          isBroadcastLive={isActiveBroadcastLive}
+          onToggleBroadcastLive={isOwnerMode ? handleToggleLiveBroadcast : undefined}
+          onSyncOverlayBeforeCopy={
+            isOwnerMode ? () => handleSyncLiveOverlayNow() : undefined
+          }
           eliminationAlert={activeEliminationAlert}
         />
       )}

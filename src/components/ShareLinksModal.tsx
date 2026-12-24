@@ -48,6 +48,8 @@ interface ShareLinksModalProps {
   onRegenerateOperatorKey: () => Promise<void>;
   onToggleRegistrationOpen: (open: boolean) => Promise<void>;
   onToggleRegistrationEditsLocked?: (locked: boolean) => Promise<void>;
+  isBroadcastLive?: boolean;
+  onToggleBroadcastLive?: (live: boolean) => Promise<void>;
   onSyncLiveNow?: () => Promise<void>;
 }
 
@@ -116,6 +118,8 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   onRegenerateOperatorKey,
   onToggleRegistrationOpen,
   onToggleRegistrationEditsLocked,
+  isBroadcastLive = true,
+  onToggleBroadcastLive,
   onSyncLiveNow,
 }) => {
   const [copiedCard, setCopiedCard] = useState<
@@ -124,6 +128,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   const [revokingKey, setRevokingKey] = useState(false);
   const [togglingReg, setTogglingReg] = useState(false);
   const [togglingEditsLock, setTogglingEditsLock] = useState(false);
+  const [togglingBroadcast, setTogglingBroadcast] = useState(false);
   const [syncingLive, setSyncingLive] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
@@ -820,37 +825,87 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
               </button>
             </div>
 
-            {hasCloudLiveShare && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-[#090c14] px-2.5 py-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Monitor className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 truncate">
-                      OBS / Prism 16:9 Overlay URL
-                    </div>
-                    <div className="font-mono-num text-[9px] text-slate-400 truncate">
-                      Transparent 1920x1080 Browser Source
+            {(isFirebaseReady || hasCloudLiveShare) && (
+              <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-[#090c14] px-2.5 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Monitor className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 truncate">
+                        OBS / PRISM Live 16:9 Overlay
+                      </div>
+                      <div className="font-mono-num text-[9px] text-slate-400 truncate">
+                        {isBroadcastLive
+                          ? 'Active · Transparent 1920x1080 Browser Source'
+                          : 'Ended · Viewers see broadcast ended message'}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleCopy(
-                      'overlay',
-                      obsOverlayUrl,
-                      'OBS 16:9 Overlay URL'
-                    )
-                  }
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25"
-                >
-                  {copiedCard === 'overlay' ? (
-                    <Check className="h-3 w-3 text-emerald-300" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
+                  {onToggleBroadcastLive && (
+                    <button
+                      type="button"
+                      disabled={togglingBroadcast}
+                      onClick={() => {
+                        setTogglingBroadcast(true);
+                        void onToggleBroadcastLive(!isBroadcastLive)
+                          .then(() => {
+                            showToast(
+                              !isBroadcastLive
+                                ? 'Live Broadcast turned ON'
+                                : 'Live Broadcast turned OFF'
+                            );
+                          })
+                          .finally(() => setTogglingBroadcast(false));
+                      }}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-bold transition-colors disabled:opacity-60 ${
+                        isBroadcastLive
+                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                          : 'border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isBroadcastLive
+                            ? 'bg-emerald-400 animate-pulse'
+                            : 'bg-rose-400'
+                        }`}
+                      />
+                      <span>
+                        {togglingBroadcast
+                          ? 'Updating...'
+                          : isBroadcastLive
+                            ? 'Live Broadcast: ON'
+                            : 'Live Broadcast: OFF'}
+                      </span>
+                    </button>
                   )}
-                  <span>{copiedCard === 'overlay' ? 'Copied!' : 'Copy'}</span>
-                </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-[#101420] px-2 py-1 font-mono-num text-[9px] text-slate-300">
+                    {obsOverlayUrl}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopy(
+                        'overlay',
+                        obsOverlayUrl,
+                        'Overlay Link'
+                      )
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
+                  >
+                    {copiedCard === 'overlay' ? (
+                      <Check className="h-3 w-3 text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>
+                      {copiedCard === 'overlay' ? 'Copied!' : 'Copy Overlay Link'}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
           </section>

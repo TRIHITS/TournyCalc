@@ -865,6 +865,149 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LiveOverlay": {
+      "title": "LiveOverlay",
+      "description": "Public, zero-PII real-time broadcast overlay document synced for PRISM Live Studio and OBS browser sources. Readable directly by overlayId (including when isLive is false so viewers see the ended state cleanly) and never listable.",
+      "type": "object",
+      "properties": {
+        "overlayId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+          "maxLength": 128
+        },
+        "tournamentId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+          "maxLength": 128
+        },
+        "tournamentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stage": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "format": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "isLive": {
+          "type": "boolean"
+        },
+        "activeMatchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "activeMatchLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "activeMatchMap": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "rules": {
+          "type": "object",
+          "description": "Tournament scoring rules snapshot (presetId, killPoints, booyahBonus, qualificationCutoff, placementPoints)."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Compact list of up to 64 tournament squads (no private contact info)."
+        },
+        "standings": {
+          "type": "array",
+          "description": "Live calculated standings rows (up to 64 squads) with rank, kills, placementPoints, totalPoints, and playerStatuses."
+        },
+        "matches": {
+          "type": "array",
+          "description": "Optional compact match records (up to 40) so standalone overlays can compute per-match kills and MVPs directly."
+        },
+        "layout": {
+          "type": "integer",
+          "enum": [1, 2, 3]
+        },
+        "aliveShape": {
+          "type": "string",
+          "enum": ["heart", "diamond", "shield", "helmet"]
+        },
+        "aliveByTeam": {
+          "type": "object",
+          "description": "Map of teamId to ordered 4-player status array [P1, P2, P3, P4]."
+        },
+        "playerStatuses": {
+          "type": "object",
+          "description": "Mirror map of teamId to ordered 4-player status array [P1, P2, P3, P4]."
+        },
+        "fxVines": { "type": "boolean" },
+        "fxDragon": { "type": "boolean" },
+        "fxCyber": { "type": "boolean" },
+        "fxRetro": { "type": "boolean" },
+        "auraColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "petalTint": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "casterName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "socialText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bgMode": {
+          "type": "string",
+          "enum": ["transparent", "green"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "overlayId",
+        "ownerId",
+        "tournamentId",
+        "tournamentName",
+        "stage",
+        "format",
+        "isLive",
+        "activeMatchId",
+        "activeMatchLabel",
+        "activeMatchMap",
+        "rules",
+        "teams",
+        "standings",
+        "layout",
+        "aliveShape",
+        "aliveByTeam",
+        "fxVines",
+        "fxDragon",
+        "fxCyber",
+        "fxRetro",
+        "auraColor",
+        "petalTint",
+        "casterName",
+        "socialText",
+        "bgMode",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -969,6 +1112,12 @@
         "$ref": "#/entities/BroadcastOverlayState"
       },
       "description": "Compact real-time 16:9 Live Broadcast Overlay state synced between organizer/Co-Admin controls and OBS/Prism Live Browser Source (docId == 'state')."
+    },
+    "/live_overlays/{overlayId}": {
+      "schema": {
+        "$ref": "#/entities/LiveOverlay"
+      },
+      "description": "Public zero-PII live broadcast overlay state synced in real time for OBS and PRISM Live Studio. Readable directly by overlayId (including isLive == false), never listable, writable strictly by ownerId."
     },
     "/registrations/{registrationId}": {
       "schema": {

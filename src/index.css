@@ -1355,10 +1355,15 @@ img[data-poster-preserve='true'] {
    ============================================================================ */
 html.tc-overlay-transparent,
 html.tc-overlay-transparent body,
-html.tc-overlay-transparent #root {
+html.tc-overlay-transparent #root,
+html.tc-overlay-transparent .tc-app-shell {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
+}
+
+html.tc-overlay-transparent .tc-liquid-canvas {
+  display: none !important;
 }
 
 .tc-retro-band {

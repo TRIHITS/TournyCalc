@@ -1,9 +1,13 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocFromServer,
   onSnapshot,
   serverTimestamp,
   setDoc,
+  Timestamp,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../firebase';
@@ -393,3 +397,491 @@ export async function pushBroadcastOverlayState(params: {
 
   await setDoc(overlayRef, buildCompactFirestorePayload(shareId, state));
 }
+
+export const LIVE_BROADCAST_ENABLED_MAP_KEY = 'dag_live_broadcast_enabled_v1';
+
+export function loadLiveBroadcastEnabledMap(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(LIVE_BROADCAST_ENABLED_MAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'boolean') {
+          out[k] = v;
+        }
+      }
+      return out;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {};
+}
+
+export function saveLiveBroadcastEnabledMap(map: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(LIVE_BROADCAST_ENABLED_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export interface LiveOverlayStandingRow {
+  rank: number;
+  teamId: string;
+  slot: number;
+  name: string;
+  tag: string;
+  logoDataUrl?: string;
+  kills: number;
+  liveKills: number;
+  placementPoints: number;
+  totalPoints: number;
+  booyahs: number;
+  matchesPlayed: number;
+  playerNames: string[];
+  playerStatuses: BroadcastPlayerSlots;
+}
+
+export interface LiveOverlayCloudSnapshot {
+  exists: boolean;
+  fromCache: boolean;
+  isLive: boolean;
+  updatedAtIso: string | null;
+  overlayState: BroadcastOverlayState | null;
+  tournament: Partial<Tournament> | null;
+  tournamentName: string;
+  stage: string;
+}
+
+function safeIdString(raw: string, fallback = 'live'): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  return cleaned || fallback;
+}
+
+function toIsoTimestamp(val: unknown): string | null {
+  if (val instanceof Timestamp) return val.toDate().toISOString();
+  if (typeof val === 'string' && val.trim()) return val;
+  return null;
+}
+
+function clampLogoUrl(logo: unknown, maxBytes: number): string {
+  if (typeof logo !== 'string') return '';
+  const trimmed = logo.trim();
+  if (!trimmed || trimmed.length > maxBytes) return '';
+  return trimmed;
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function buildLiveOverlayDocPayload(params: {
+  overlayId: string;
+  ownerId: string;
+  tournament: Tournament;
+  standings: TeamStanding[];
+  overlayState: BroadcastOverlayState;
+  isLive: boolean;
+  logoMaxBytes?: number;
+}): Record<string, unknown> {
+  const {
+    overlayId,
+    ownerId,
+    tournament,
+    standings,
+    overlayState,
+    isLive,
+    logoMaxBytes = 18000,
+  } = params;
+  const safeOverlayId = safeIdString(overlayId, 'live');
+  const safeOwnerId = safeIdString(ownerId, 'owner');
+  const safeTournamentId = safeIdString(tournament.id || safeOverlayId, 'tourn');
+  const cleanOverlay = sanitizeBroadcastOverlayState(overlayState);
+  const activeMatch = resolveActiveOverlayMatch(
+    tournament,
+    cleanOverlay.activeMatchId
+  );
+
+  const compactTeams = tournament.teams.slice(0, 64).map((t, idx) => {
+    const logo = clampLogoUrl(t.logoDataUrl, logoMaxBytes);
+    return {
+      id: String(t.id || `team-${idx + 1}`).slice(0, 128),
+      slot: Number.isFinite(t.slot) ? Math.round(t.slot) : idx + 1,
+      name: String(t.name || `Squad ${idx + 1}`).slice(0, 80),
+      tag: String(t.tag || '').slice(0, 16),
+      players: Array.isArray(t.players)
+        ? t.players.slice(0, 6).map((p) => String(p || '').slice(0, 48))
+        : [],
+      ...(logo ? { logoDataUrl: logo } : {}),
+    };
+  });
+
+  const compactStandings: LiveOverlayStandingRow[] = standings
+    .slice(0, 64)
+    .map((st, idx) => {
+      const matchEntry = activeMatch?.entries?.[st.team.id];
+      const liveKills =
+        matchEntry && typeof matchEntry.kills === 'number'
+          ? Math.max(0, Math.round(matchEntry.kills))
+          : 0;
+      const slots = sanitizeAliveSlots(cleanOverlay.aliveByTeam[st.team.id]);
+      const logo = clampLogoUrl(st.team.logoDataUrl, logoMaxBytes);
+      return {
+        rank: idx + 1,
+        teamId: String(st.team.id).slice(0, 128),
+        slot: Number.isFinite(st.team.slot) ? Math.round(st.team.slot) : idx + 1,
+        name: String(st.team.name || `Squad ${idx + 1}`).slice(0, 80),
+        tag: String(st.team.tag || '').slice(0, 16),
+        ...(logo ? { logoDataUrl: logo } : {}),
+        kills: Math.max(0, Math.round(st.totalKills || 0)),
+        liveKills,
+        placementPoints: Math.max(0, Math.round(st.placementPts || 0)),
+        totalPoints: Math.max(0, Math.round(st.totalPts || 0)),
+        booyahs: Math.max(0, Math.round(st.booyahs || 0)),
+        matchesPlayed: Math.max(0, Math.round(st.matchesPlayed || 0)),
+        playerNames: getOrderedSquadPlayerNames(st.team),
+        playerStatuses: slots,
+      };
+    });
+
+  const compactMatches = tournament.matches.slice(0, 40).map((m, idx) => {
+    const entries: Record<string, unknown> = {};
+    for (const [tid, entry] of Object.entries(m.entries || {})) {
+      if (!entry) continue;
+      entries[tid] = {
+        teamId: String(entry.teamId || tid).slice(0, 128),
+        rank:
+          entry.rank === null || entry.rank === undefined
+            ? null
+            : Math.round(entry.rank),
+        kills: Math.max(0, Math.round(entry.kills || 0)),
+        ...(entry.penaltyPts ? { penaltyPts: Math.round(entry.penaltyPts) } : {}),
+        ...(entry.playerKills && typeof entry.playerKills === 'object'
+          ? { playerKills: entry.playerKills }
+          : {}),
+      };
+    }
+    return {
+      id: String(m.id || `match-${idx + 1}`).slice(0, 128),
+      number: Number.isFinite(m.number) ? Math.round(m.number) : idx + 1,
+      map: String(m.map || 'Bermuda').slice(0, 48),
+      groupId: String(m.groupId || 'main').slice(0, 64),
+      label: String(m.label || `Match ${idx + 1}`).slice(0, 64),
+      entries,
+    };
+  });
+
+  const safePlacementPoints: Record<string, number> = {};
+  if (tournament.rules?.placementPoints) {
+    for (const [rank, pts] of Object.entries(tournament.rules.placementPoints)) {
+      if (Number.isFinite(Number(pts))) {
+        safePlacementPoints[String(rank)] = Math.round(Number(pts));
+      }
+    }
+  }
+
+  return stripUndefinedDeep({
+    overlayId: safeOverlayId,
+    ownerId: safeOwnerId,
+    tournamentId: safeTournamentId,
+    tournamentName: String(tournament.name || 'TournyCalc Tournament')
+      .trim()
+      .slice(0, 120) || 'TournyCalc Tournament',
+    stage: String(tournament.stage || 'Live Standings').slice(0, 80),
+    format: String(tournament.format || 'br_squads').slice(0, 32),
+    isLive: Boolean(isLive),
+    activeMatchId: String(activeMatch?.id || cleanOverlay.activeMatchId || '').slice(
+      0,
+      128
+    ),
+    activeMatchLabel: String(activeMatch?.label || '').slice(0, 64),
+    activeMatchMap: String(activeMatch?.map || '').slice(0, 48),
+    rules: {
+      presetId: String(tournament.rules?.presetId || 'ffws').slice(0, 32),
+      killPoints: Number.isFinite(tournament.rules?.killPoints)
+        ? Number(tournament.rules.killPoints)
+        : 1,
+      booyahBonus: Number.isFinite(tournament.rules?.booyahBonus)
+        ? Number(tournament.rules.booyahBonus)
+        : 0,
+      qualificationCutoff: Number.isFinite(
+        tournament.rules?.qualificationCutoff
+      )
+        ? Math.round(tournament.rules.qualificationCutoff)
+        : 6,
+      placementPoints: safePlacementPoints,
+    },
+    teams: compactTeams,
+    standings: compactStandings,
+    matches: compactMatches,
+    layout: cleanOverlay.layout,
+    aliveShape: cleanOverlay.aliveShape,
+    aliveByTeam: cleanOverlay.aliveByTeam,
+    playerStatuses: cleanOverlay.aliveByTeam,
+    fxVines: cleanOverlay.fxVines,
+    fxDragon: cleanOverlay.fxDragon,
+    fxCyber: cleanOverlay.fxCyber,
+    fxRetro: cleanOverlay.fxRetro,
+    auraColor: cleanOverlay.auraColor,
+    petalTint: cleanOverlay.petalTint,
+    casterName: cleanOverlay.casterName,
+    socialText: cleanOverlay.socialText,
+    bgMode: cleanOverlay.bgMode,
+  });
+}
+
+export function hydrateTournamentFromLiveOverlay(
+  data: Record<string, unknown>,
+  overlayId: string
+): Partial<Tournament> | null {
+  const rawTeams = Array.isArray(data.teams) ? data.teams : [];
+  if (rawTeams.length === 0) return null;
+
+  const teams: Team[] = rawTeams.map((raw, idx) => {
+    const t = (raw || {}) as Record<string, unknown>;
+    return {
+      id: String(t.id || `team-${idx + 1}`),
+      slot: Number(t.slot ?? idx + 1),
+      name: String(t.name || `Squad ${idx + 1}`),
+      tag: String(t.tag || ''),
+      players: Array.isArray(t.players) ? t.players.map(String) : [],
+      logoDataUrl: typeof t.logoDataUrl === 'string' ? t.logoDataUrl : '',
+    };
+  });
+
+  const rawMatches = Array.isArray(data.matches) ? data.matches : [];
+  const matches: MatchRecord[] = rawMatches.map((raw, idx) => {
+    const m = (raw || {}) as Record<string, unknown>;
+    const rawEntries = (m.entries || {}) as Record<string, Record<string, unknown>>;
+    const entries: MatchRecord['entries'] = {};
+    for (const tm of teams) {
+      entries[tm.id] = { teamId: tm.id, rank: null, kills: 0 };
+    }
+    for (const [tid, e] of Object.entries(rawEntries)) {
+      if (!e || typeof e !== 'object') continue;
+      entries[tid] = {
+        teamId: String(e.teamId || tid),
+        rank:
+          e.rank === null || e.rank === undefined ? null : Number(e.rank),
+        kills: Number(e.kills ?? 0),
+        ...(typeof e.penaltyPts === 'number' ? { penaltyPts: e.penaltyPts } : {}),
+        ...(e.playerKills && typeof e.playerKills === 'object'
+          ? { playerKills: e.playerKills as Record<string, number> }
+          : {}),
+      };
+    }
+    const num = Number(m.number ?? idx + 1);
+    return {
+      id: String(m.id || `match-${idx + 1}`),
+      number: num,
+      map: String(m.map || 'Bermuda'),
+      groupId: String(m.groupId || 'main'),
+      label: String(m.label || `Match ${num}`),
+      entries,
+    };
+  });
+
+  const rawRules = (data.rules || {}) as Record<string, unknown>;
+  const rawPlacement = (rawRules.placementPoints || {}) as Record<string, unknown>;
+  const placementPoints: Record<number, number> = {};
+  for (const [k, v] of Object.entries(rawPlacement)) {
+    const rk = Number(k);
+    const pts = Number(v);
+    if (Number.isFinite(rk) && Number.isFinite(pts)) {
+      placementPoints[rk] = pts;
+    }
+  }
+
+  return {
+    id: `overlay-preview-${overlayId}`,
+    shareId: overlayId,
+    ownerId: typeof data.ownerId === 'string' ? data.ownerId : 'shared',
+    name: String(data.tournamentName || 'Live Tournament'),
+    stage: String(data.stage || 'Live Standings'),
+    format:
+      typeof data.format === 'string'
+        ? (data.format as Tournament['format'])
+        : 'br_squads',
+    activeGroupId: 'main',
+    groups: [
+      {
+        id: 'main',
+        name: String(data.stage || 'Main Stage'),
+        teamIds: teams.map((t) => t.id),
+        advanceCount: Number(rawRules.qualificationCutoff ?? 6),
+        isFinals: true,
+      },
+    ],
+    teams,
+    matches,
+    rules: {
+      presetId:
+        typeof rawRules.presetId === 'string'
+          ? (rawRules.presetId as Tournament['rules']['presetId'])
+          : 'ffws',
+      killPoints: Number(rawRules.killPoints ?? 1),
+      booyahBonus: Number(rawRules.booyahBonus ?? 0),
+      qualificationCutoff: Number(rawRules.qualificationCutoff ?? 6),
+      placementPoints,
+    },
+    updatedAt: toIsoTimestamp(data.updatedAt) || new Date().toISOString(),
+  };
+}
+
+const knownLiveOverlayIds = new Set<string>();
+
+export async function pushLiveOverlayDoc(params: {
+  overlayId: string;
+  ownerId: string;
+  tournament: Tournament;
+  standings: TeamStanding[];
+  overlayState: BroadcastOverlayState;
+  isLive: boolean;
+}): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  const safeOverlayId = safeIdString(params.overlayId, '');
+  if (!safeOverlayId) return;
+
+  let payload = buildLiveOverlayDocPayload({
+    ...params,
+    overlayId: safeOverlayId,
+    logoMaxBytes: 18000,
+  });
+  // Protect against Firestore 1MB document limit when many teams have base64 logos
+  try {
+    const roughSize = JSON.stringify(payload).length;
+    if (roughSize > 650000) {
+      payload = buildLiveOverlayDocPayload({
+        ...params,
+        overlayId: safeOverlayId,
+        logoMaxBytes: 0,
+      });
+    }
+  } catch {
+    payload = buildLiveOverlayDocPayload({
+      ...params,
+      overlayId: safeOverlayId,
+      logoMaxBytes: 0,
+    });
+  }
+
+  const {
+    overlayId: _oId,
+    ownerId: _owId,
+    tournamentId: _tId,
+    ...updatable
+  } = payload;
+
+  const ref = doc(db, 'live_overlays', safeOverlayId);
+
+  const tryUpdate = async () => {
+    try {
+      await updateDoc(ref, {
+        ...updatable,
+        updatedAt: serverTimestamp(),
+      });
+      knownLiveOverlayIds.add(safeOverlayId);
+    } catch (updErr) {
+      const code =
+        typeof updErr === 'object' && updErr !== null && 'code' in updErr
+          ? String((updErr as { code?: unknown }).code || '')
+          : '';
+      if (code.includes('not-found')) {
+        await setDoc(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        knownLiveOverlayIds.add(safeOverlayId);
+        return;
+      }
+      throw updErr;
+    }
+  };
+
+  if (knownLiveOverlayIds.has(safeOverlayId)) {
+    await tryUpdate();
+    return;
+  }
+
+  const existingSnap = await getDocFromServer(ref).catch(() =>
+    getDoc(ref).catch(() => null)
+  );
+  if (existingSnap?.exists()) {
+    knownLiveOverlayIds.add(safeOverlayId);
+    await tryUpdate();
+    return;
+  }
+
+  await setDoc(ref, {
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  knownLiveOverlayIds.add(safeOverlayId);
+}
+
+export function subscribeLiveOverlayDoc(
+  overlayId: string,
+  onResult: (snap: LiveOverlayCloudSnapshot) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!isFirebaseConfigured || !overlayId) {
+    return () => {};
+  }
+  const safeOverlayId = safeIdString(overlayId, '');
+  if (!safeOverlayId) return () => {};
+
+  const ref = doc(db, 'live_overlays', safeOverlayId);
+  return onSnapshot(
+    ref,
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.exists()) {
+        onResult({
+          exists: false,
+          fromCache: snap.metadata.fromCache,
+          isLive: false,
+          updatedAtIso: null,
+          overlayState: null,
+          tournament: null,
+          tournamentName: '',
+          stage: '',
+        });
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const isLive = data.isLive !== false;
+      onResult({
+        exists: true,
+        fromCache: snap.metadata.fromCache,
+        isLive,
+        updatedAtIso: toIsoTimestamp(data.updatedAt),
+        overlayState: sanitizeBroadcastOverlayState(data),
+        tournament: hydrateTournamentFromLiveOverlay(data, safeOverlayId),
+        tournamentName:
+          typeof data.tournamentName === 'string' ? data.tournamentName : '',
+        stage: typeof data.stage === 'string' ? data.stage : '',
+      });
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+

@@ -732,6 +732,13 @@ export function parseOverlayHudHiddenFromUrl(): boolean {
       return true;
     }
     const hash = window.location.hash || '';
+    if (hash.startsWith('#/overlay?') || hash.startsWith('#overlay?')) {
+      const qIdx = hash.indexOf('?');
+      const hashParams = new URLSearchParams(qIdx >= 0 ? hash.slice(qIdx + 1) : '');
+      if (hashParams.get('hud') === '0' || hashParams.get('controls') === '0') {
+        return true;
+      }
+    }
     if (hash.startsWith('#tourney=')) {
       const hashParams = new URLSearchParams(hash.slice(1));
       if (hashParams.get('hud') === '0' || hashParams.get('controls') === '0') {
@@ -744,6 +751,11 @@ export function parseOverlayHudHiddenFromUrl(): boolean {
   return false;
 }
 
+/**
+ * Generates a GitHub Pages & PRISM Live Studio safe hash-routed overlay URL
+ * (`#/overlay?id=<id>&hud=0`) so static hosts never 404 and external browser
+ * widgets always boot TournyCalc directly into the transparent overlay route.
+ */
 export function buildOverlayShareUrl(
   tourneyId: string,
   hideHud = true
@@ -752,10 +764,7 @@ export function buildOverlayShareUrl(
   const safeId =
     tourneyId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128) || 'live';
   const hudParam = hideHud ? '&hud=0' : '';
-  if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-    return `${baseUrl}#tourney=${encodeURIComponent(safeId)}&mode=overlay${hudParam}`;
-  }
-  return `${baseUrl}?tourney=${encodeURIComponent(safeId)}&mode=overlay${hudParam}`;
+  return `${baseUrl}#/overlay?id=${encodeURIComponent(safeId)}${hudParam}`;
 }
 
 export function parseUrlModeAndTourneyId(): {
@@ -767,8 +776,41 @@ export function parseUrlModeAndTourneyId(): {
     return { tourneyId: null, mode: 'admin', operatorKey: null };
   }
 
+  // 1. Hash-routed overlay format: #/overlay?id=<id> or #overlay?id=<id>
+  const hash = window.location.hash || '';
+  if (hash.startsWith('#/overlay') || hash.startsWith('#overlay')) {
+    try {
+      const qIdx = hash.indexOf('?');
+      if (qIdx >= 0) {
+        const hashParams = new URLSearchParams(hash.slice(qIdx + 1));
+        const idParam = (
+          hashParams.get('id') ||
+          hashParams.get('tourney') ||
+          ''
+        ).trim();
+        if (idParam && /^[a-zA-Z0-9_-]{1,128}$/.test(idParam)) {
+          return { tourneyId: idParam, mode: 'overlay', operatorKey: null };
+        }
+      }
+    } catch {
+      // Ignore hash parse errors
+    }
+  }
+
+  // 2. Query parameter formats: ?overlay=true&id=<id>, ?tourney=<id>&mode=overlay, ?live=<id>
   try {
     const params = new URLSearchParams(window.location.search);
+    const overlayFlag = (params.get('overlay') || '').trim().toLowerCase();
+    if (overlayFlag === 'true' || overlayFlag === '1') {
+      const idParam = (
+        params.get('id') ||
+        params.get('tourney') ||
+        ''
+      ).trim();
+      if (idParam && /^[a-zA-Z0-9_-]{1,128}$/.test(idParam)) {
+        return { tourneyId: idParam, mode: 'overlay', operatorKey: null };
+      }
+    }
     const tourneyParam = params.get('tourney');
     const modeParam = params.get('mode') || '';
     const keyParam = (params.get('key') || '').trim();
@@ -794,7 +836,7 @@ export function parseUrlModeAndTourneyId(): {
     // Ignore URLSearchParams errors on restricted protocols
   }
 
-  const hash = window.location.hash || '';
+  // 3. Legacy hash formats: #tourney=<id>&mode=overlay / #live=<id>
   if (hash.startsWith('#tourney=')) {
     try {
       const hashParams = new URLSearchParams(hash.slice(1));
@@ -905,12 +947,18 @@ export function clearSharedTournamentUrlParams(): void {
     url.searchParams.delete('key');
     url.searchParams.delete('data');
     url.searchParams.delete('live');
+    url.searchParams.delete('overlay');
+    url.searchParams.delete('id');
+    url.searchParams.delete('hud');
+    url.searchParams.delete('controls');
     if (
       url.hash.startsWith('#data=') ||
       url.hash.startsWith('#share=') ||
       url.hash.startsWith('#tourny=') ||
       url.hash.startsWith('#tourney=') ||
-      url.hash.startsWith('#live=')
+      url.hash.startsWith('#live=') ||
+      url.hash.startsWith('#/overlay') ||
+      url.hash.startsWith('#overlay')
     ) {
       url.hash = '';
     }
