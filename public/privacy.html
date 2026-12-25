@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Privacy Policy - TournyCalc</title>
+    <meta
+      name="description"
+      content="Privacy Policy for TournyCalc — Free Fire Esports Tournament Points Calculator and Live Broadcast Overlay."
+    />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <style>
+      :root {
+        --bg: #07040c;
+        --bg-elevated: #0f172a;
+        --card: #121722;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #e2e8f0;
+        --text-strong: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #f59e0b;
+        --accent-soft: rgba(245, 158, 11, 0.12);
+        --accent-border: rgba(245, 158, 11, 0.35);
+        --emerald: #34d399;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background:
+          radial-gradient(circle at 15% 0%, rgba(245, 158, 11, 0.08), transparent 42%),
+          radial-gradient(circle at 85% 12%, rgba(16, 185, 129, 0.06), transparent 38%),
+          var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+        color-scheme: dark;
+      }
+
+      .page {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: max(24px, env(safe-area-inset-top)) 16px max(48px, env(safe-area-inset-bottom));
+      }
+
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text-strong);
+        font-weight: 800;
+        font-size: 1rem;
+        letter-spacing: 0.02em;
+      }
+
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        display: block;
+      }
+
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--accent-border);
+        background: var(--accent-soft);
+        color: #fde68a;
+        text-decoration: none;
+        font-size: 0.82rem;
+        font-weight: 600;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .back-link:hover {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(245, 158, 11, 0.6);
+      }
+
+      .hero-card {
+        background: linear-gradient(145deg, rgba(18, 23, 34, 0.96), rgba(15, 23, 42, 0.92));
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 28px 24px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        margin-bottom: 20px;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        background: rgba(16, 185, 129, 0.12);
+        color: var(--emerald);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-bottom: 12px;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(1.65rem, 4vw, 2.2rem);
+        line-height: 1.2;
+        color: var(--text-strong);
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 0 0 20px;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+
+      .meta-item {
+        background: rgba(7, 4, 12, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+
+      .meta-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        margin-bottom: 2px;
+      }
+
+      .meta-value {
+        font-size: 0.86rem;
+        font-weight: 600;
+        color: var(--text-strong);
+        word-break: break-word;
+      }
+
+      .meta-value a,
+      a {
+        color: #fcd34d;
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .section-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 22px 24px;
+        margin-bottom: 14px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 1.1rem;
+        color: var(--text-strong);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-border);
+        color: var(--accent);
+        font-size: 0.78rem;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      p {
+        margin: 0 0 12px;
+        font-size: 0.94rem;
+        color: var(--text);
+      }
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+
+      ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 8px;
+        font-size: 0.93rem;
+        color: var(--text);
+      }
+
+      li:last-child {
+        margin-bottom: 0;
+      }
+
+      strong {
+        color: var(--text-strong);
+      }
+
+      .callout {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(52, 211, 153, 0.28);
+        background: rgba(16, 185, 129, 0.08);
+        font-size: 0.88rem;
+        color: #d1fae5;
+      }
+
+      footer {
+        margin-top: 24px;
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--muted);
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+
+      @media (max-width: 520px) {
+        .hero-card,
+        .section-card {
+          padding: 18px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <div class="topbar">
+        <a class="brand" href="./">
+          <img src="./icon-192.png" alt="TournyCalc icon" width="34" height="34" />
+          <span>TournyCalc</span>
+        </a>
+        <a class="back-link" href="./">&larr; Back to TournyCalc</a>
+      </div>
+
+      <header class="hero-card">
+        <span class="badge">Legal &amp; Privacy</span>
+        <h1>Privacy Policy - TournyCalc</h1>
+        <p class="subtitle">
+          This Privacy Policy explains how TournyCalc collects, uses, stores, and protects
+          information when you use our tournament scoring calculator, team registration tools, and
+          live broadcast overlays.
+        </p>
+        <div class="meta-grid">
+          <div class="meta-item">
+            <div class="meta-label">App Name</div>
+            <div class="meta-value">TournyCalc</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">App URL</div>
+            <div class="meta-value">
+              <a href="https://trihits.github.io/TournyCalc/" target="_blank" rel="noopener noreferrer">
+                https://trihits.github.io/TournyCalc/
+              </a>
+            </div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Effective Date</div>
+            <div class="meta-value">December 25, 2026</div>
+          </div>
+        </div>
+      </header>
+
+      <section class="section-card" aria-labelledby="section-1">
+        <h2 id="section-1"><span class="num">1</span> Information We Collect</h2>
+        <p>
+          TournyCalc only collects information you choose to enter or connect while organizing and
+          broadcasting esports tournaments:
+        </p>
+        <ul>
+          <li>
+            <strong>Tournament &amp; Match Data:</strong> Tournament names, stages, rulesets, map
+            selections, slot assignments, match results, placement points, kills, MVP stats, and
+            live alive/elimination statuses.
+          </li>
+          <li>
+            <strong>Team &amp; Roster Information:</strong> Team names, tags, player in-game names
+            (IGNs), optional character/skill/pet loadouts, and uploaded team logos.
+          </li>
+          <li>
+            <strong>Account &amp; Optional Discord Integration:</strong> If you sign in with
+            Google (Firebase Authentication) for cloud sync, we store basic account identifiers
+            (display name, email, or phone number depending on provider) to isolate your saved
+            tournaments. If you optionally connect Discord authentication or a Discord bot/webhook,
+            we process the identifiers or configuration required to sync confirmed slots and send
+            updates you explicitly trigger.
+          </li>
+          <li>
+            <strong>Browser Local Storage:</strong> Preferences such as UI theme, layout mode,
+            cached tournament drafts, offline backups, overlay visual settings, and service worker
+            asset caches are stored locally on your device.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section-card" aria-labelledby="section-2">
+        <h2 id="section-2"><span class="num">2</span> How We Use Your Information</h2>
+        <p>We use the data you provide strictly to operate TournyCalc features, including:</p>
+        <ul>
+          <li>Calculating tournament point tables, tiebreakers, and MVP leaderboards.</li>
+          <li>Managing squad slots, team registrations, and captain PIN edits.</li>
+          <li>
+            Rendering transparent real-time live stream overlays for
+            <strong>PRISM Live Studio</strong>, <strong>OBS</strong>, and compatible broadcast
+            browsers.
+          </li>
+          <li>
+            Syncing live match updates, scores, and player statuses between organizers, co-admins,
+            and read-only viewer/overlay links.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section-card" aria-labelledby="section-3">
+        <h2 id="section-3"><span class="num">3</span> Third-Party Services</h2>
+        <p>
+          TournyCalc relies on trusted third-party infrastructure to deliver hosting and optional
+          real-time features. Each service processes data under its own privacy terms:
+        </p>
+        <ul>
+          <li>
+            <strong>Google Firebase (Authentication &amp; Cloud Firestore):</strong> Used for
+            optional organizer sign-in, persistent cloud saves, live viewer links, and real-time
+            broadcast overlay synchronization.
+          </li>
+          <li>
+            <strong>GitHub Pages:</strong> Used to host and serve the TournyCalc web application
+            and static assets.
+          </li>
+          <li>
+            <strong>Discord API (Optional):</strong> Used only when an organizer chooses to link
+            Discord authentication, a bot integration, or a webhook URL to pull registrations or
+            post announcements.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section-card" aria-labelledby="section-4">
+        <h2 id="section-4"><span class="num">4</span> Data Storage &amp; Deletion</h2>
+        <p>
+          Local drafts and settings remain inside your browser until you delete them or clear your
+          browser site data. When you enable cloud sync or live sharing, tournament records and
+          public overlay snapshots are stored in Google Firebase Firestore.
+        </p>
+        <div class="callout">
+          <strong>We do not sell your personal data.</strong> We do not rent, trade, or sell user
+          information to third parties or advertisers.
+        </div>
+        <ul>
+          <li>
+            <strong>Clear Local Data:</strong> You can remove local drafts, preferences, and cached
+            data at any time by clearing your browser's site data for TournyCalc or deleting
+            tournaments inside the app.
+          </li>
+          <li>
+            <strong>Delete Cloud-Synced Data:</strong> Organizers can delete their tournaments from
+            within the app when signed in, or request deletion of cloud-synced tournament records
+            by opening an issue or reaching out through our repository at
+            <a href="https://github.com/TRIHITS/TournyCalc" target="_blank" rel="noopener noreferrer">
+              https://github.com/TRIHITS/TournyCalc
+            </a>.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section-card" aria-labelledby="section-5">
+        <h2 id="section-5"><span class="num">5</span> Children's Privacy</h2>
+        <p>
+          TournyCalc is a utility tool designed for esports tournament organizers, managers, and
+          streamers. We do not knowingly collect personal information from children under the age
+          of 13. If you believe a child under 13 has submitted personal information through a cloud
+          feature, please contact us via our GitHub repository so we can promptly review and remove
+          the record.
+        </p>
+      </section>
+
+      <section class="section-card" aria-labelledby="section-6">
+        <h2 id="section-6"><span class="num">6</span> Changes to This Policy &amp; Contact Us</h2>
+        <p>
+          We may update this Privacy Policy from time to time to reflect new features, hosting
+          updates, or legal requirements. Any updates will be published on this page with an
+          updated effective date.
+        </p>
+        <p>
+          If you have questions about this Privacy Policy, your data, or deletion requests, please
+          contact us through our official GitHub repository:
+          <a href="https://github.com/TRIHITS/TournyCalc" target="_blank" rel="noopener noreferrer">
+            https://github.com/TRIHITS/TournyCalc
+          </a>.
+        </p>
+      </section>
+
+      <footer>
+        &copy; 2026 TournyCalc &middot; Effective December 25, 2026 &middot;
+        <a href="https://trihits.github.io/TournyCalc/" target="_blank" rel="noopener noreferrer">
+          trihits.github.io/TournyCalc
+        </a>
+      </footer>
+    </main>
+  </body>
+</html>
