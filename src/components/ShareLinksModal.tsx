@@ -35,6 +35,8 @@ import {
 import { copyTextToClipboard } from '../utils/platform';
 import { countSlotStatus } from '../utils/registrationSync';
 
+import type { OverlayPublishStatus } from '../utils/broadcastOverlay';
+
 interface ShareLinksModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -50,7 +52,15 @@ interface ShareLinksModalProps {
   onToggleRegistrationEditsLocked?: (locked: boolean) => Promise<void>;
   isBroadcastLive?: boolean;
   onToggleBroadcastLive?: (live: boolean) => Promise<void>;
-  onSyncLiveNow?: () => Promise<void>;
+  overlayPublishStatus?: OverlayPublishStatus;
+  canPublishOverlay?: boolean;
+  onRequestSignIn?: () => void;
+  onSyncLiveNow?: () => Promise<{
+    ok: boolean;
+    error?: string;
+    shareId: string;
+    isLive: boolean;
+  }>;
 }
 
 const DISCORD_WEBHOOK_STORAGE_KEY = 'tournycalc_discord_webhook_v1';
@@ -120,6 +130,9 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
   onToggleRegistrationEditsLocked,
   isBroadcastLive = true,
   onToggleBroadcastLive,
+  overlayPublishStatus,
+  canPublishOverlay = true,
+  onRequestSignIn,
   onSyncLiveNow,
 }) => {
   const [copiedCard, setCopiedCard] = useState<
@@ -169,9 +182,10 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
     [shareId, tournament, hasCloudLiveShare]
   );
 
+  const effectiveOverlayShareId = overlayPublishStatus?.shareId || shareId;
   const obsOverlayUrl = useMemo(
-    () => buildOverlayShareUrl(shareId, true),
-    [shareId]
+    () => buildOverlayShareUrl(effectiveOverlayShareId, true),
+    [effectiveOverlayShareId]
   );
 
   const coAdminWhatsAppUrl = useMemo(
@@ -234,7 +248,35 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
     url: string,
     label: string
   ) => {
-    if (onSyncLiveNow && hasCloudLiveShare) {
+    if (card === 'overlay') {
+      if (!canPublishOverlay) {
+        showToast('Sign in with Google first to publish live overlays.');
+        return;
+      }
+      if (onSyncLiveNow) {
+        setSyncingLive(true);
+        try {
+          const res = await onSyncLiveNow();
+          await copyTextToClipboard(url);
+          if (!res.ok) {
+            showToast(`Copied, but sync failed: ${res.error || 'Unknown error'}`);
+            return;
+          }
+          if (!res.isLive) {
+            showToast('Copied, but Live Broadcast is OFF.');
+            return;
+          }
+          setCopiedCard(card);
+          showToast('Live overlay synced & link copied!');
+          window.setTimeout(() => {
+            setCopiedCard((prev) => (prev === card ? null : prev));
+          }, 2000);
+          return;
+        } finally {
+          setSyncingLive(false);
+        }
+      }
+    } else if (onSyncLiveNow && hasCloudLiveShare) {
       void onSyncLiveNow().catch(() => undefined);
     }
     const ok = await copyTextToClipboard(url);
@@ -825,23 +867,39 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
               </button>
             </div>
 
-            {(isFirebaseReady || hasCloudLiveShare) && (
-              <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-[#090c14] px-2.5 py-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Monitor className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 truncate">
-                        OBS / PRISM Live 16:9 Overlay
-                      </div>
-                      <div className="font-mono-num text-[9px] text-slate-400 truncate">
-                        {isBroadcastLive
-                          ? 'Active · Transparent 1920x1080 Browser Source'
-                          : 'Ended · Viewers see broadcast ended message'}
-                      </div>
+            <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-[#090c14] px-2.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Monitor className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200 truncate">
+                      OBS / PRISM Live 16:9 Overlay
+                    </div>
+                    <div className="font-mono-num text-[9px] text-slate-400 truncate">
+                      {!canPublishOverlay
+                        ? 'Google Sign-In required to publish live overlay'
+                        : overlayPublishStatus?.state === 'error'
+                          ? `Sync error: ${overlayPublishStatus.message || 'Retry sync'}`
+                          : overlayPublishStatus?.state === 'syncing'
+                            ? 'Syncing live overlay to Firestore...'
+                            : isBroadcastLive
+                              ? overlayPublishStatus?.state === 'live'
+                                ? 'Cloud Live · Synced 1920x1080 Browser Source'
+                                : 'Active · Transparent 1920x1080 Browser Source'
+                              : 'Ended · Viewers see broadcast ended message'}
                     </div>
                   </div>
-                  {onToggleBroadcastLive && (
+                </div>
+                {!canPublishOverlay && onRequestSignIn ? (
+                  <button
+                    type="button"
+                    onClick={onRequestSignIn}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-100 hover:bg-amber-500/30"
+                  >
+                    <span>Sign In with Google</span>
+                  </button>
+                ) : (
+                  onToggleBroadcastLive && (
                     <button
                       type="button"
                       disabled={togglingBroadcast}
@@ -878,15 +936,39 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
                             : 'Live Broadcast: OFF'}
                       </span>
                     </button>
-                  )}
-                </div>
+                  )
+                )}
+              </div>
 
+              {canPublishOverlay && (
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-[#101420] px-2 py-1 font-mono-num text-[9px] text-slate-300">
                     {obsOverlayUrl}
                   </div>
+                  {overlayPublishStatus?.state === 'error' && onSyncLiveNow && (
+                    <button
+                      type="button"
+                      disabled={syncingLive}
+                      onClick={() => {
+                        setSyncingLive(true);
+                        void onSyncLiveNow()
+                          .then((res) => {
+                            showToast(
+                              res.ok
+                                ? 'Live overlay synced!'
+                                : `Sync failed: ${res.error || 'Unknown error'}`
+                            );
+                          })
+                          .finally(() => setSyncingLive(false));
+                      }}
+                      className="inline-flex shrink-0 items-center rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-100 hover:bg-amber-500/30"
+                    >
+                      Retry Sync
+                    </button>
+                  )}
                   <button
                     type="button"
+                    disabled={syncingLive}
                     onClick={() =>
                       void handleCopy(
                         'overlay',
@@ -894,7 +976,7 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
                         'Overlay Link'
                       )
                     }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap disabled:opacity-60"
                   >
                     {copiedCard === 'overlay' ? (
                       <Check className="h-3 w-3 text-emerald-300" />
@@ -902,12 +984,16 @@ export const ShareLinksModal: React.FC<ShareLinksModalProps> = ({
                       <Copy className="h-3 w-3" />
                     )}
                     <span>
-                      {copiedCard === 'overlay' ? 'Copied!' : 'Copy Overlay Link'}
+                      {syncingLive
+                        ? 'Syncing...'
+                        : copiedCard === 'overlay'
+                          ? 'Copied!'
+                          : 'Copy Overlay Link'}
                     </span>
                   </button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </section>
 
           {/* Optional Collapsible Discord Webhook Auto-Post */}

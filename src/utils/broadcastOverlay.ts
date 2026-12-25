@@ -10,6 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { db, isFirebaseConfigured } from '../firebase';
 import {
   BroadcastAliveShape,
@@ -743,6 +744,42 @@ export function hydrateTournamentFromLiveOverlay(
   };
 }
 
+export interface OverlayPublishStatus {
+  state: 'idle' | 'syncing' | 'live' | 'ended' | 'error' | 'signin_required';
+  message: string | null;
+  lastSyncedAt: string | null;
+  shareId: string;
+}
+
+export interface LiveOverlayPublishResult {
+  ok: boolean;
+  overlayId: string;
+  isLive: boolean;
+  sizeBytes: number;
+  syncedAt: string;
+}
+
+export function formatFirebaseErrorMessage(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const msg = err instanceof Error ? err.message : String(err || 'Unknown error');
+  if (code.includes('permission-denied')) {
+    return 'Permission denied by Firestore rules. Sign in with the owning Google account or verify your email.';
+  }
+  if (code.includes('unauthenticated')) {
+    return 'Google sign-in session expired. Please sign in again to publish the live overlay.';
+  }
+  if (code.includes('unavailable') || code.includes('deadline-exceeded')) {
+    return 'Cloud connection timed out. Check your internet and tap Retry Sync.';
+  }
+  if (code.includes('resource-exhausted')) {
+    return 'Firestore quota exceeded or payload too large.';
+  }
+  return msg.slice(0, 180);
+}
+
 const knownLiveOverlayIds = new Set<string>();
 
 export async function pushLiveOverlayDoc(params: {
@@ -752,10 +789,14 @@ export async function pushLiveOverlayDoc(params: {
   standings: TeamStanding[];
   overlayState: BroadcastOverlayState;
   isLive: boolean;
-}): Promise<void> {
-  if (!isFirebaseConfigured) return;
+}): Promise<LiveOverlayPublishResult> {
+  if (!isFirebaseConfigured) {
+    throw new Error('Firebase is not configured in this build.');
+  }
   const safeOverlayId = safeIdString(params.overlayId, '');
-  if (!safeOverlayId) return;
+  if (!safeOverlayId) {
+    throw new Error('Missing overlay ID.');
+  }
 
   let payload = buildLiveOverlayDocPayload({
     ...params,
@@ -763,14 +804,16 @@ export async function pushLiveOverlayDoc(params: {
     logoMaxBytes: 18000,
   });
   // Protect against Firestore 1MB document limit when many teams have base64 logos
+  let roughSize = 0;
   try {
-    const roughSize = JSON.stringify(payload).length;
+    roughSize = JSON.stringify(payload).length;
     if (roughSize > 650000) {
       payload = buildLiveOverlayDocPayload({
         ...params,
         overlayId: safeOverlayId,
         logoMaxBytes: 0,
       });
+      roughSize = JSON.stringify(payload).length;
     }
   } catch {
     payload = buildLiveOverlayDocPayload({
@@ -778,6 +821,7 @@ export async function pushLiveOverlayDoc(params: {
       overlayId: safeOverlayId,
       logoMaxBytes: 0,
     });
+    roughSize = 0;
   }
 
   const {
@@ -789,51 +833,238 @@ export async function pushLiveOverlayDoc(params: {
 
   const ref = doc(db, 'live_overlays', safeOverlayId);
 
-  const tryUpdate = async () => {
+  const getErrCode = (err: unknown): string =>
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+
+  const doCreate = async () => {
+    await setDoc(ref, {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    knownLiveOverlayIds.add(safeOverlayId);
+  };
+
+  const doUpdate = async () => {
+    await updateDoc(ref, {
+      ...updatable,
+      updatedAt: serverTimestamp(),
+    });
+    knownLiveOverlayIds.add(safeOverlayId);
+  };
+
+  const tryUpdateWithCreateFallback = async () => {
     try {
-      await updateDoc(ref, {
-        ...updatable,
-        updatedAt: serverTimestamp(),
-      });
-      knownLiveOverlayIds.add(safeOverlayId);
+      await doUpdate();
     } catch (updErr) {
-      const code =
-        typeof updErr === 'object' && updErr !== null && 'code' in updErr
-          ? String((updErr as { code?: unknown }).code || '')
-          : '';
-      if (code.includes('not-found')) {
-        await setDoc(ref, {
-          ...payload,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        knownLiveOverlayIds.add(safeOverlayId);
+      if (getErrCode(updErr).includes('not-found')) {
+        knownLiveOverlayIds.delete(safeOverlayId);
+        await doCreate();
         return;
       }
       throw updErr;
     }
   };
 
+  const tryCreateWithUpdateFallback = async () => {
+    try {
+      await doCreate();
+    } catch (createErr) {
+      const code = getErrCode(createErr);
+      if (code.includes('already-exists') || code.includes('permission-denied')) {
+        const recheck = await getDocFromServer(ref).catch(() => null);
+        if (recheck?.exists()) {
+          knownLiveOverlayIds.add(safeOverlayId);
+          await doUpdate();
+          return;
+        }
+      }
+      throw createErr;
+    }
+  };
+
   if (knownLiveOverlayIds.has(safeOverlayId)) {
-    await tryUpdate();
-    return;
+    await tryUpdateWithCreateFallback();
+  } else {
+    let existsInStore: boolean | null = null;
+    try {
+      const serverSnap = await getDocFromServer(ref);
+      existsInStore = serverSnap.exists();
+    } catch {
+      const cachedOrDefault = await getDoc(ref).catch(() => null);
+      if (cachedOrDefault) {
+        existsInStore = cachedOrDefault.exists();
+      }
+    }
+
+    if (existsInStore === true) {
+      knownLiveOverlayIds.add(safeOverlayId);
+      await tryUpdateWithCreateFallback();
+    } else {
+      await tryCreateWithUpdateFallback();
+    }
   }
 
-  const existingSnap = await getDocFromServer(ref).catch(() =>
-    getDoc(ref).catch(() => null)
+  return {
+    ok: true,
+    overlayId: safeOverlayId,
+    isLive: Boolean(params.isLive),
+    sizeBytes: roughSize,
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+function decodeFirestoreRestValue(val: unknown): unknown {
+  if (!val || typeof val !== 'object') return undefined;
+  const v = val as Record<string, unknown>;
+  if ('nullValue' in v) return null;
+  if ('booleanValue' in v) return Boolean(v.booleanValue);
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('stringValue' in v) return String(v.stringValue);
+  if ('timestampValue' in v) return String(v.timestampValue);
+  if ('arrayValue' in v) {
+    const arr = (v.arrayValue as { values?: unknown[] } | undefined)?.values;
+    return Array.isArray(arr) ? arr.map(decodeFirestoreRestValue) : [];
+  }
+  if ('mapValue' in v) {
+    const fields = (v.mapValue as { fields?: Record<string, unknown> } | undefined)?.fields;
+    const out: Record<string, unknown> = {};
+    if (fields && typeof fields === 'object') {
+      for (const [k, fv] of Object.entries(fields)) {
+        out[k] = decodeFirestoreRestValue(fv);
+      }
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeFirestoreRestDocument(
+  json: unknown
+): Record<string, unknown> | null {
+  if (!json || typeof json !== 'object') return null;
+  const fields = (json as { fields?: Record<string, unknown> }).fields;
+  if (!fields || typeof fields !== 'object') return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, fv] of Object.entries(fields)) {
+    out[k] = decodeFirestoreRestValue(fv);
+  }
+  return out;
+}
+
+export interface LiveOverlayRestProbeResult {
+  status: 'found' | 'not_found' | 'error';
+  data?: Record<string, unknown>;
+  errorMessage?: string;
+}
+
+async function fetchPublicFirestoreDocViaRest(
+  collectionName: 'live_overlays' | 'liveShares',
+  docId: string
+): Promise<LiveOverlayRestProbeResult> {
+  const safeId = safeIdString(docId, '');
+  if (!safeId) return { status: 'not_found' };
+  const projectId = firebaseConfig.projectId;
+  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+  if (!projectId) {
+    return { status: 'error', errorMessage: 'Missing Firebase project ID.' };
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${collectionName}/${encodeURIComponent(safeId)}`;
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (res.status === 404) {
+      return { status: 'not_found' };
+    }
+    if (!res.ok) {
+      return {
+        status: 'error',
+        errorMessage: `Firestore returned HTTP ${res.status}`,
+      };
+    }
+    const json = (await res.json()) as unknown;
+    const data = decodeFirestoreRestDocument(json);
+    if (!data) {
+      return { status: 'not_found' };
+    }
+    return { status: 'found', data };
+  } catch (err) {
+    return {
+      status: 'error',
+      errorMessage: formatFirebaseErrorMessage(err),
+    };
+  }
+}
+
+export async function fetchLiveOverlayDocFromServer(
+  overlayId: string
+): Promise<
+  | {
+      status: 'found';
+      source: 'live_overlays' | 'liveShares';
+      isLive: boolean;
+      updatedAtIso: string | null;
+      overlayState: BroadcastOverlayState | null;
+      tournament: Partial<Tournament> | null;
+      tournamentName: string;
+      stage: string;
+    }
+  | { status: 'not_found' }
+  | { status: 'error'; errorMessage: string }
+> {
+  const safeOverlayId = safeIdString(overlayId, '');
+  if (!safeOverlayId) return { status: 'not_found' };
+
+  const probeOverlay = await fetchPublicFirestoreDocViaRest(
+    'live_overlays',
+    safeOverlayId
   );
-  if (existingSnap?.exists()) {
-    knownLiveOverlayIds.add(safeOverlayId);
-    await tryUpdate();
-    return;
+  if (probeOverlay.status === 'found' && probeOverlay.data) {
+    const data = probeOverlay.data;
+    return {
+      status: 'found',
+      source: 'live_overlays',
+      isLive: data.isLive !== false,
+      updatedAtIso: toIsoTimestamp(data.updatedAt),
+      overlayState: sanitizeBroadcastOverlayState(data),
+      tournament: hydrateTournamentFromLiveOverlay(data, safeOverlayId),
+      tournamentName:
+        typeof data.tournamentName === 'string' ? data.tournamentName : '',
+      stage: typeof data.stage === 'string' ? data.stage : '',
+    };
   }
 
-  await setDoc(ref, {
-    ...payload,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  knownLiveOverlayIds.add(safeOverlayId);
+  const probeShare = await fetchPublicFirestoreDocViaRest(
+    'liveShares',
+    safeOverlayId
+  );
+  if (probeShare.status === 'found' && probeShare.data) {
+    const data = probeShare.data;
+    return {
+      status: 'found',
+      source: 'liveShares',
+      isLive: data.isLive !== false,
+      updatedAtIso: toIsoTimestamp(data.updatedAt),
+      overlayState: null,
+      tournament: data as Partial<Tournament>,
+      tournamentName: typeof data.name === 'string' ? data.name : '',
+      stage: typeof data.stage === 'string' ? data.stage : '',
+    };
+  }
+
+  if (probeOverlay.status === 'error' || probeShare.status === 'error') {
+    return {
+      status: 'error',
+      errorMessage:
+        probeOverlay.errorMessage ||
+        probeShare.errorMessage ||
+        'Could not reach Firestore.',
+    };
+  }
+
+  return { status: 'not_found' };
 }
 
 export function subscribeLiveOverlayDoc(

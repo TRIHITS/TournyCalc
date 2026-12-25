@@ -43,6 +43,8 @@ import { BroadcastOverlay16x9 } from './BroadcastOverlay16x9';
 import { ALIVE_SHAPE_OPTIONS, AliveIndicatorSvg } from './SquadAliveTracker';
 import { SquadEliminatedToast } from './SquadEliminatedToast';
 
+import type { OverlayPublishStatus } from '../utils/broadcastOverlay';
+
 interface LiveStreamOverlayModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -54,7 +56,15 @@ interface LiveStreamOverlayModalProps {
   shareId?: string;
   isBroadcastLive?: boolean;
   onToggleBroadcastLive?: (live: boolean) => Promise<void>;
-  onSyncOverlayBeforeCopy?: () => Promise<void>;
+  overlayPublishStatus?: OverlayPublishStatus;
+  canPublishOverlay?: boolean;
+  onRequestSignIn?: () => void;
+  onSyncOverlayBeforeCopy?: () => Promise<{
+    ok: boolean;
+    error?: string;
+    shareId: string;
+    isLive: boolean;
+  }>;
   standalone?: boolean;
   initialHideHud?: boolean;
   readOnlyControls?: boolean;
@@ -84,6 +94,9 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
   shareId,
   isBroadcastLive = true,
   onToggleBroadcastLive,
+  overlayPublishStatus,
+  canPublishOverlay = true,
+  onRequestSignIn,
   onSyncOverlayBeforeCopy,
   standalone = false,
   initialHideHud = false,
@@ -96,6 +109,11 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
   const [selectedMvpIndex, setSelectedMvpIndex] = useState(0);
   const [standingsLimit, setStandingsLimit] = useState<4 | 6 | 8>(6);
   const [copiedObsUrl, setCopiedObsUrl] = useState(false);
+  const [copyingObsUrl, setCopyingObsUrl] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<{
+    type: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
   const [togglingBroadcast, setTogglingBroadcast] = useState(false);
 
   const mvpRows = useMemo(
@@ -138,16 +156,55 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
   const visibleStandings = posterRows.slice(0, standingsLimit);
   const isChroma = overlayState.bgMode === 'green';
 
-  const obsUrl = shareId ? buildOverlayShareUrl(shareId, true) : '';
+  const effectiveObsShareId = overlayPublishStatus?.shareId || shareId || '';
+  const obsUrl = effectiveObsShareId
+    ? buildOverlayShareUrl(effectiveObsShareId, true)
+    : '';
+
+  const showCopyFeedback = (type: 'ok' | 'warn', text: string) => {
+    setCopyFeedback({ type, text });
+    window.setTimeout(() => {
+      setCopyFeedback((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
 
   const handleCopyObsUrl = async () => {
-    if (!obsUrl) return;
-    if (onSyncOverlayBeforeCopy) {
-      await onSyncOverlayBeforeCopy().catch(() => undefined);
+    if (!obsUrl || copyingObsUrl) return;
+    if (!standalone && !canPublishOverlay) {
+      showCopyFeedback(
+        'warn',
+        'Sign in with Google first so this overlay URL syncs live to PRISM Live.'
+      );
+      return;
     }
-    await copyTextToClipboard(obsUrl);
-    setCopiedObsUrl(true);
-    window.setTimeout(() => setCopiedObsUrl(false), 2000);
+    setCopyingObsUrl(true);
+    try {
+      if (onSyncOverlayBeforeCopy) {
+        const result = await onSyncOverlayBeforeCopy();
+        if (!result.ok) {
+          await copyTextToClipboard(obsUrl);
+          showCopyFeedback(
+            'warn',
+            `Copied, but cloud sync failed: ${result.error || 'Unknown error'}`
+          );
+          return;
+        }
+        if (!result.isLive) {
+          await copyTextToClipboard(obsUrl);
+          showCopyFeedback(
+            'warn',
+            'Copied, but Live Broadcast is OFF. Turn it ON before going live.'
+          );
+          return;
+        }
+      }
+      await copyTextToClipboard(obsUrl);
+      setCopiedObsUrl(true);
+      showCopyFeedback('ok', 'Live overlay synced & URL copied!');
+      window.setTimeout(() => setCopiedObsUrl(false), 2000);
+    } finally {
+      setCopyingObsUrl(false);
+    }
   };
 
   const handleToggleLive = async () => {
@@ -320,12 +377,27 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
                     </button>
                   )}
 
+                  {!standalone && !canPublishOverlay && onRequestSignIn && (
+                    <button
+                      type="button"
+                      onClick={onRequestSignIn}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2.5 py-1.5 text-[10px] font-bold text-amber-100 hover:bg-amber-500/30 whitespace-nowrap"
+                    >
+                      <span>Sign In to Publish</span>
+                    </button>
+                  )}
+
                   {obsUrl && (
                     <button
                       type="button"
+                      disabled={copyingObsUrl}
                       onClick={() => void handleCopyObsUrl()}
-                      title="Copy GitHub Pages & PRISM Live safe 1920x1080 transparent overlay URL"
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/25 whitespace-nowrap"
+                      title="Sync to Firestore and copy GitHub Pages & PRISM Live safe 1920x1080 transparent overlay URL"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold whitespace-nowrap disabled:opacity-60 ${
+                        !standalone && !canPublishOverlay
+                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                          : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                      }`}
                     >
                       {copiedObsUrl ? (
                         <Check className="h-3 w-3 text-emerald-300" />
@@ -333,7 +405,11 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
                         <Copy className="h-3 w-3" />
                       )}
                       <span>
-                        {copiedObsUrl ? 'Copied!' : 'Copy Overlay Link'}
+                        {copyingObsUrl
+                          ? 'Syncing...'
+                          : copiedObsUrl
+                            ? 'Copied!'
+                            : 'Copy Overlay Link'}
                       </span>
                     </button>
                   )}
@@ -398,6 +474,49 @@ export const LiveStreamOverlayModal: React.FC<LiveStreamOverlayModalProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Cloud publish status / diagnostic bar for organizer */}
+              {!standalone &&
+                (copyFeedback ||
+                  (overlayPublishStatus &&
+                    overlayPublishStatus.state !== 'idle')) && (
+                  <div
+                    className={`mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                      copyFeedback?.type === 'warn' ||
+                      overlayPublishStatus?.state === 'error' ||
+                      overlayPublishStatus?.state === 'signin_required'
+                        ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                        : overlayPublishStatus?.state === 'ended'
+                          ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                          : overlayPublishStatus?.state === 'syncing'
+                            ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                            : 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {copyFeedback
+                        ? copyFeedback.text
+                        : overlayPublishStatus?.state === 'live'
+                          ? `Cloud Live • Synced to Firestore`
+                          : overlayPublishStatus?.state === 'syncing'
+                            ? 'Syncing live overlay to Firestore...'
+                            : overlayPublishStatus?.state === 'ended'
+                              ? 'Live Broadcast is OFF — viewers see broadcast ended message.'
+                              : overlayPublishStatus?.message ||
+                                'Cloud sync status unavailable.'}
+                    </span>
+                    {overlayPublishStatus?.state === 'error' &&
+                      onSyncOverlayBeforeCopy && (
+                        <button
+                          type="button"
+                          onClick={() => void onSyncOverlayBeforeCopy()}
+                          className="shrink-0 rounded border border-amber-300/40 bg-amber-500/20 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-100 hover:bg-amber-500/30"
+                        >
+                          Retry Sync
+                        </button>
+                      )}
+                  </div>
+                )}
 
               {/* Row 2: 16:9 Broadcast Layout Switcher, Multi-Select Pixel FX, Colors & Editable Labels */}
               {widget === 'broadcast_16x9' && panelExpanded && (
