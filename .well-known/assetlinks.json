@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.trihits.twa",
+        "sha256_cert_fingerprints": ["07:27:A2:8E:7F:72:E8:63:D9:BC:C0:43:4A:A1:0B:3E:E0:26:1A:8E:28:54:94:58:21:29:52:4A:F7:DF:85:52"]
+      }
+    }]
