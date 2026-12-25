@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tournycalc-pwa-v5';
+const CACHE_NAME = 'tournycalc-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,35 @@ const CORE_ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png',
+  './pwa-maskable-512x512.png',
 ];
+
+const NETWORK_ONLY_HOST_RE =
+  /(?:^|\.)(?:firestore\.googleapis\.com|firebaseio\.com|firebasedatabase\.app|firebaseapp\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|googleapis\.com|gstatic\.com)$/i;
+
+function isLiveOrApiRequest(request, url) {
+  // Always fetch Firebase/Firestore/Auth/external API traffic directly from network
+  if (NETWORK_ONLY_HOST_RE.test(url.hostname)) return true;
+  if (url.origin !== self.location.origin) return true;
+  if (
+    url.pathname.includes('/api/') ||
+    url.pathname.includes('/__/firebase/') ||
+    url.pathname.includes('/__/auth/') ||
+    url.pathname.endsWith('/auth-callback.html')
+  ) {
+    return true;
+  }
+  // Never serve stale cached responses for live tournament/overlay query routes
+  if (
+    request.mode === 'navigate' &&
+    (url.searchParams.has('overlay') ||
+      url.searchParams.has('tourney') ||
+      url.searchParams.has('live'))
+  ) {
+    return true;
+  }
+  return false;
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -47,10 +75,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/api/')) return;
-  if (url.pathname.endsWith('/auth-callback.html')) return;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  // Network-Only: Firebase, Firestore, APIs, external origins, and live overlay routes
+  if (isLiveOrApiRequest(request, url)) return;
+
+  // Skip Vite dev-server internals
   if (
     url.pathname.includes('/@vite/') ||
     url.pathname.includes('/@react-refresh') ||
