@@ -70,5 +70,19 @@
   <body class="bg-[#07040c] text-slate-100 antialiased selection:bg-purple-500/30 selection:text-purple-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker
+            .register('./sw.js', { scope: './' })
+            .then(function (reg) {
+              if (reg && typeof reg.update === 'function') {
+                reg.update().catch(function () {});
+              }
+            })
+            .catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
