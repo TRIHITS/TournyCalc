@@ -1,17 +1,19 @@
 {
-  "id": "./",
   "name": "TournyCalc",
   "short_name": "TournyCalc",
-  "description": "Esports tournament calculator and live overlay manager",
+  "description": "Professional Free Fire & esports tournament points calculator, lobby manager, and live stream overlay tool.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
-  "background_color": "#0b0e14",
-  "theme_color": "#f59e0b",
   "dir": "ltr",
   "lang": "en",
+  "background_color": "#0b0e14",
+  "theme_color": "#f59e0b",
   "categories": ["games", "sports", "utilities"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "./icon-192.png",
@@ -20,19 +22,19 @@
       "purpose": "any"
     },
     {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./pwa-maskable-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "./pwa-maskable-512x512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -40,18 +42,46 @@
   ],
   "screenshots": [
     {
-      "src": "./screenshot-narrow.png",
-      "sizes": "720x1280",
+      "src": "./screenshot-mobile.png",
+      "sizes": "540x960",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "TournyCalc mobile tournament standings and live match scoring"
+      "label": "Mobile Lobby & Points Calculator"
     },
     {
-      "src": "./screenshot-wide.png",
+      "src": "./screenshot-desktop.png",
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "TournyCalc desktop grand finals standings and match poster view"
+      "label": "Desktop Tournament Dashboard"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Create Lobby",
+      "short_name": "Lobby",
+      "description": "Start a new tournament lobby",
+      "url": "./",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Points Table",
+      "short_name": "Table",
+      "description": "View live tournament points standings",
+      "url": "./",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
