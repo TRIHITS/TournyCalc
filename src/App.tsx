@@ -214,12 +214,37 @@ import {
 const STORAGE_KEY = 'dropzone_tablecalc_v2';
 const EMPTIED_FLAG_KEY = 'dag_emptied_tournaments_v1';
 const VERIFIED_ORGANIZER_KEY = 'dag_verified_organizer_v1';
+const WORKSPACE_ENTERED_KEY = 'dag_workspace_entered_v1';
 
 function hasStoredVerifiedOrganizer(): boolean {
   try {
     return localStorage.getItem(VERIFIED_ORGANIZER_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+function hasStoredWorkspaceEntered(): boolean {
+  try {
+    return localStorage.getItem(WORKSPACE_ENTERED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markWorkspaceEntered(): void {
+  try {
+    localStorage.setItem(WORKSPACE_ENTERED_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearWorkspaceEntered(): void {
+  try {
+    localStorage.removeItem(WORKSPACE_ENTERED_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -244,13 +269,55 @@ function setEmptiedFlag() {
   }
 }
 
-function normalizeTournament(raw: Partial<Tournament>): Tournament {
+function normalizeTournament(rawInput: Partial<Tournament>): Tournament {
   const base = createSampleTournament();
-  const format: TournamentFormat = raw.format ?? 'br_squads';
-  const teams = Array.isArray(raw.teams) && raw.teams.length > 0 ? raw.teams : base.teams;
+  const raw =
+    rawInput && typeof rawInput === 'object' ? rawInput : ({} as Partial<Tournament>);
+  const validFormats: TournamentFormat[] = [
+    'br_squads',
+    'multi_group',
+    'clash_squad',
+    'solo_duo',
+  ];
+  const format: TournamentFormat =
+    raw.format && validFormats.includes(raw.format) ? raw.format : 'br_squads';
+  const safeRawTeams = Array.isArray(raw.teams)
+    ? raw.teams.filter((t): t is Team => Boolean(t && typeof t === 'object'))
+    : [];
+  const teams = safeRawTeams.length > 0 ? safeRawTeams : base.teams;
+  const safeRawMatches = Array.isArray(raw.matches)
+    ? raw.matches.filter((m): m is Tournament['matches'][number] =>
+        Boolean(m && typeof m === 'object')
+      )
+    : [];
+  const safeRules =
+    raw.rules && typeof raw.rules === 'object'
+      ? {
+          ...base.rules,
+          ...raw.rules,
+          placementPoints:
+            raw.rules.placementPoints &&
+            typeof raw.rules.placementPoints === 'object'
+              ? { ...raw.rules.placementPoints }
+              : { ...base.rules.placementPoints },
+        }
+      : base.rules;
   return {
     ...base,
     ...raw,
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id
+        : base.id,
+    name:
+      typeof raw.name === 'string' && raw.name.trim()
+        ? raw.name
+        : base.name,
+    stage:
+      typeof raw.stage === 'string' && raw.stage.trim()
+        ? raw.stage
+        : base.stage,
+    rules: safeRules,
     format,
     operatorKey:
       typeof raw.operatorKey === 'string' && raw.operatorKey.trim().length >= 6
@@ -273,7 +340,7 @@ function normalizeTournament(raw: Partial<Tournament>): Tournament {
     activeGroupId: raw.activeGroupId ?? 'main',
     groups:
       Array.isArray(raw.groups) && raw.groups.length > 0
-        ? raw.groups
+        ? raw.groups.filter((g) => Boolean(g && typeof g === 'object'))
         : [
             {
               id: 'main',
@@ -285,13 +352,17 @@ function normalizeTournament(raw: Partial<Tournament>): Tournament {
           ],
     teams: teams.map((t, idx) => ({
       ...t,
+      id: typeof t.id === 'string' && t.id ? t.id : `team-${idx + 1}`,
+      name: typeof t.name === 'string' && t.name ? t.name : `Squad ${idx + 1}`,
       slot: t.slot ?? idx + 1,
       players: Array.isArray(t.players) ? t.players : [],
       logoDataUrl: t.logoDataUrl ?? '',
     })),
-    matches: (raw.matches ?? []).map((m) => ({
+    matches: safeRawMatches.map((m, idx) => ({
       ...m,
+      id: typeof m.id === 'string' && m.id ? m.id : `match-${idx + 1}`,
       groupId: m.groupId ?? 'main',
+      entries: m.entries && typeof m.entries === 'object' ? m.entries : {},
     })),
     bracket: Array.isArray(raw.bracket) ? raw.bracket : [],
     poster: (() => {
@@ -376,30 +447,45 @@ function resolveInitialSharedPreview(tourneyId: string | null): Tournament | nul
 
 function loadLocalState(): StoredState {
   try {
+    if (typeof localStorage === 'undefined') {
+      throw new Error('localStorage unavailable');
+    }
     if (localStorage.getItem(EMPTIED_FLAG_KEY) === '1') {
       return { tournaments: [], activeTournamentId: '' };
     }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as StoredState;
-      if (Array.isArray(parsed.tournaments)) {
-        if (parsed.tournaments.length === 0) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as StoredState).tournaments)
+      ) {
+        const rawList = (parsed as StoredState).tournaments;
+        if (rawList.length === 0) {
           return { tournaments: [], activeTournamentId: '' };
         }
-        const normalized = parsed.tournaments.map(normalizeTournament);
-        const exists = normalized.some(
-          (t) => t.id === parsed.activeTournamentId
-        );
-        return {
-          tournaments: normalized,
-          activeTournamentId: exists
-            ? parsed.activeTournamentId
-            : normalized[0].id,
-        };
+        const normalized: Tournament[] = [];
+        for (const item of rawList) {
+          if (!item || typeof item !== 'object') continue;
+          try {
+            normalized.push(normalizeTournament(item));
+          } catch {
+            // Skip individual corrupted entries rather than wiping valid tournaments
+          }
+        }
+        if (normalized.length > 0) {
+          const activeId = (parsed as StoredState).activeTournamentId;
+          const exists = normalized.some((t) => t.id === activeId);
+          return {
+            tournaments: normalized,
+            activeTournamentId: exists ? activeId : normalized[0].id,
+          };
+        }
       }
     }
   } catch {
-    // Ignore local storage errors
+    // Ignore corrupted or inaccessible localStorage and fall back safely
   }
 
   const sample = createSampleTournament();
@@ -696,6 +782,7 @@ export default function App() {
     const initialUrl = parseUrlModeAndTourneyId();
     return (
       offlineReviewMode ||
+      hasStoredWorkspaceEntered() ||
       Boolean(loadStoredGmailAccount()) ||
       Boolean(loadStoredDiscordAccount()) ||
       Boolean(parseSharedTournamentFromUrl()) ||
@@ -706,6 +793,7 @@ export default function App() {
     const initialUrl = parseUrlModeAndTourneyId();
     return (
       offlineReviewMode ||
+      hasStoredWorkspaceEntered() ||
       Boolean(loadStoredGmailAccount()) ||
       Boolean(loadStoredDiscordAccount()) ||
       Boolean(parseSharedTournamentFromUrl()) ||
@@ -3186,6 +3274,7 @@ export default function App() {
       await signOut(auth);
     }
     setOfflineUnlocked(false);
+    clearWorkspaceEntered();
     setHasEnteredWorkspace(false);
     setAuthModalOpen(false);
   };
@@ -3315,7 +3404,10 @@ export default function App() {
 
   const handleCompleteDataSetup = (setup: DataSetupInput) => {
     clearEmptiedFlag();
-    const presetRules = SCORING_PRESETS[setup.presetId].rules;
+    markWorkspaceEntered();
+    const presetEntry =
+      SCORING_PRESETS[setup.presetId] ?? SCORING_PRESETS.ffws;
+    const presetRules = presetEntry.rules;
     const baseTournament =
       setup.action === 'load_sample'
         ? createSampleTournament(activeOwnerId)
@@ -3329,7 +3421,7 @@ export default function App() {
             setup.multiGroupLimit
           );
 
-    const configured: Tournament = {
+    const configured: Tournament = normalizeTournament({
       ...baseTournament,
       id:
         setup.action === 'load_sample'
@@ -3350,17 +3442,42 @@ export default function App() {
         title: setup.tournamentName.toUpperCase(),
         organizer: setup.organizerName.toUpperCase(),
       },
-    };
+    });
 
-    setTournaments((prev) => [configured, ...prev]);
+    const nextList = [
+      configured,
+      ...tournamentsRef.current.filter((t) => t.id !== configured.id),
+    ];
+    tournamentsRef.current = nextList;
+    activeTournamentIdRef.current = configured.id;
+
+    // Persist synchronously to localStorage before switching views (no page reload)
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          tournaments: nextList,
+          activeTournamentId: configured.id,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    setTournaments(nextList);
     setActiveTournamentId(configured.id);
     if (configured.matches[0]) setActiveMatchId(configured.matches[0].id);
     setActiveTab(setup.action === 'load_sample' ? 'standings' : 'teams');
+    setOfflineUnlocked(true);
     setHasEnteredWorkspace(true);
     setAuthModalOpen(false);
 
     if (user && cloudStorageUserId) {
-      void persistTournamentToCloud(cloudStorageUserId, configured);
+      void persistTournamentToCloud(cloudStorageUserId, configured).catch(
+        (err) => {
+          console.error('Background cloud save after setup failed:', err);
+        }
+      );
     }
   };
 
@@ -4880,12 +4997,15 @@ export default function App() {
           hasExistingTournaments={tournaments.length > 0}
           onClose={() => {}}
           onEnterWorkspace={() => {
+            markWorkspaceEntered();
+            setOfflineUnlocked(true);
             setHasEnteredWorkspace(true);
             setAuthModalOpen(false);
           }}
           onContinueOffline={
             !isOnline
               ? () => {
+                  markWorkspaceEntered();
                   setOfflineUnlocked(true);
                   setHasEnteredWorkspace(true);
                 }
@@ -5853,6 +5973,8 @@ export default function App() {
         hasExistingTournaments={tournaments.length > 0}
         onClose={() => setAuthModalOpen(false)}
         onEnterWorkspace={() => {
+          markWorkspaceEntered();
+          setOfflineUnlocked(true);
           setHasEnteredWorkspace(true);
           setAuthModalOpen(false);
         }}

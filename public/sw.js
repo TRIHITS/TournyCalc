@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tournycalc-pwa-v7';
+const CACHE_NAME = 'tournycalc-pwa-v9';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,7 @@ const CORE_ASSETS = [
 ];
 
 const NETWORK_ONLY_HOST_RE =
-  /(?:^|\.)(?:firestore\.googleapis\.com|firebaseio\.com|firebasedatabase\.app|firebaseapp\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|googleapis\.com|gstatic\.com)$/i;
+  /(?:^|\.)(?:firestore\.googleapis\.com|firebaseio\.com|firebasedatabase\.app|firebaseapp\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|googleapis\.com|gstatic\.com|discord\.com|discordapp\.com|cdn\.discordapp\.com)$/i;
 
 function isLiveOrApiRequest(request, url) {
   // Always fetch Firebase/Firestore/Auth/external API traffic directly from network
@@ -36,6 +36,12 @@ function isLiveOrApiRequest(request, url) {
   }
   return false;
 }
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -96,9 +102,16 @@ self.addEventListener('fetch', (event) => {
   }
 
   const shouldCacheOnline = !url.pathname.includes('/src/');
+  const fetchReq =
+    request.mode === 'navigate'
+      ? new Request(request.url, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+      : request;
 
   event.respondWith(
-    fetch(request)
+    fetch(fetchReq)
       .then((networkResponse) => {
         if (
           shouldCacheOnline &&

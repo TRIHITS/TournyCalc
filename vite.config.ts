@@ -40,6 +40,17 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const nojekyllPath = path.resolve(__dirname, '.nojekyll');
+          if (fs.existsSync(distDir) && fs.existsSync(nojekyllPath)) {
+            fs.copyFileSync(nojekyllPath, path.resolve(distDir, '.nojekyll'));
+          }
+          const wellKnownDir = path.resolve(__dirname, '.well-known');
+          if (fs.existsSync(distDir) && fs.existsSync(wellKnownDir)) {
+            fs.cpSync(wellKnownDir, path.resolve(distDir, '.well-known'), {
+              recursive: true,
+              force: true,
+            });
+          }
         },
       },
     ],

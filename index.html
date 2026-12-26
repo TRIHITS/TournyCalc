@@ -76,7 +76,20 @@
           navigator.serviceWorker
             .register('./sw.js', { scope: './' })
             .then(function (reg) {
-              if (reg && typeof reg.update === 'function') {
+              if (!reg) return;
+              if (reg.waiting) {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+              reg.addEventListener('updatefound', function () {
+                var next = reg.installing;
+                if (!next) return;
+                next.addEventListener('statechange', function () {
+                  if (next.state === 'installed' && navigator.serviceWorker.controller) {
+                    next.postMessage({ type: 'SKIP_WAITING' });
+                  }
+                });
+              });
+              if (typeof reg.update === 'function') {
                 reg.update().catch(function () {});
               }
             })
