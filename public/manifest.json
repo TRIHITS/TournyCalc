@@ -6,7 +6,7 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone"],
+  "display_override": ["tabbed", "window-controls-overlay", "standalone"],
   "orientation": "any",
   "dir": "ltr",
   "lang": "en",
@@ -38,6 +38,42 @@
       "url": "./?url=%s"
     }
   ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/json": [".json"]
+      }
+    }
+  ],
+  "note_taking": {
+    "new_note_url": "./"
+  },
+  "widgets": [
+    {
+      "name": "TournyCalc Live Standings",
+      "short_name": "Standings",
+      "description": "View live tournament points and standings",
+      "tag": "tournycalc-standings",
+      "ms_ac_template": "./manifest.json",
+      "data": "./manifest.json",
+      "type": "application/json",
+      "screenshots": [
+        {
+          "src": "./screenshot-mobile.png",
+          "sizes": "540x960",
+          "label": "TournyCalc Widget Preview"
+        }
+      ],
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -46,19 +82,13 @@
       "purpose": "any"
     },
     {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
