@@ -13,7 +13,31 @@
   "background_color": "#0b0e14",
   "theme_color": "#f59e0b",
   "categories": ["games", "sports", "utilities"],
+  "iarc_rating_id": "e84b072d-71b3-4d3e-86ae-31a8ce4e53b7",
+  "related_applications": [],
   "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "handle_links": "preferred",
+  "edge_side_panel": {
+    "preferred_width": 400
+  },
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "web+tournycalc",
+      "url": "./?url=%s"
+    }
+  ],
   "icons": [
     {
       "src": "./icon-192.png",
